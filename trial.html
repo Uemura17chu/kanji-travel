@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#1f4e78">
+<title>漢字トラベル（試作：指で書く）</title>
+<link rel="stylesheet" href="css/style.css?v=trial1">
+<style>
+.pad{position:relative;margin:10px auto;width:min(78vw,420px);aspect-ratio:1/1;background:#fff;border-radius:18px;box-shadow:var(--sh);touch-action:none;
+ background-image:linear-gradient(#dfe7f1 1px,transparent 1px),linear-gradient(90deg,#dfe7f1 1px,transparent 1px);background-size:50% 50%;background-position:center}
+.pad canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.yomi{font-size:34px;font-weight:900;text-align:center;letter-spacing:.1em}
+.ex{text-align:center;color:var(--sub);font-size:16px}
+.res{font-size:22px;font-weight:900;text-align:center;min-height:34px}
+.res.ok{color:var(--ok)}.res.ng{color:var(--ng)}
+.wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}
+.wall div{background:#fff;border-radius:14px;box-shadow:var(--sh);padding:6px;text-align:center;font-weight:800}
+.wall img{width:100%;aspect-ratio:1/1;border-radius:10px;background:#fbfcfe}
+.wall .x{color:var(--ng)} .wall .o{color:var(--ok)}
+.cand{color:var(--sub);font-size:14px;text-align:center;min-height:20px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="js/vendor/kanji-canvas.min.js?v=1"></script>
+<script src="js/vendor/ref-patterns.js?v=1"></script>
+<script src="js/trial-data.js?v=1"></script>
+<script>
+/* 漢字トラベル 試作（2026-12-15）：iPadで指で書いた字が読み取れるかを確かめる。記録・ポイント・QRはまだつながない */
+(function () {
+  var $ = function (id) { return document.getElementById(id); }, app = $("app");
+  var ua = navigator.userAgent;
+  var isIPad = /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  var isPhone = /iPhone|iPod|Android.+Mobile/.test(ua);
+  var Q = window.KT_TRIAL.slice(), i = 0, log = [];
+  function bar(t) { return '<div class="bar"><div class="t">✍️ ' + t + '</div><span class="chip">試作 ' + Math.min(i + 1, Q.length) + ' / ' + Q.length + '</span></div>'; }
+  function phone() {   // 漢字トラベルは iPad だけ
+    app.innerHTML = '<div class="card center" style="margin-top:40px"><div class="h1">📱 漢字トラベルは、スマホではできません</div><p class="hint" style="font-size:17px">学校の <b>iPad</b> で開いてね。<br>（単語トラベルはスマホでもできますが、漢字トラベルは iPad だけです）</p></div>';
+  }
+  function q() {
+    if (i >= Q.length) return done();
+    var it = Q[i];
+    app.innerHTML = bar("漢字トラベル（試作）") +
+      '<div class="card"><div class="ex">ひらがなを見て、漢字を書こう</div><div class="yomi">' + it.y + '</div><div class="ex">例：' + it.s + '</div>' +
+      '<div class="pad" id="pad"></div><div class="cand" id="cand"></div><div class="res" id="res"></div>' +
+      '<div class="row" style="justify-content:center"><button class="btn gray small" style="width:auto;padding:11px 22px" id="undo">↩ 1画もどす</button>' +
+      '<button class="btn gray small" style="width:auto;padding:11px 22px" id="clr">🧽 ぜんぶ消す</button></div>' +
+      '<button class="btn" id="go">こたえる</button><button class="btn gray small" id="skip">わからない（答えを見る）</button></div>';
+    var pad = $("pad"), w = Math.round(pad.getBoundingClientRect().width);
+    pad.innerHTML = '<canvas id="kc" width="' + w + '" height="' + w + '"></canvas>';
+    KanjiCanvas.init("kc");
+    $("undo").onclick = function () { KanjiCanvas.deleteLast("kc"); };
+    $("clr").onclick = function () { KanjiCanvas.erase("kc"); $("res").textContent = ""; $("cand").textContent = ""; };
+    $("go").onclick = function () { judge(it, false); };
+    $("skip").onclick = function () { judge(it, true); };
+  }
+  function judge(it, gaveUp) {
+    var pat = KanjiCanvas["recordedPattern_kc"] || [];
+    if (!gaveUp && !pat.length) { $("res").className = "res ng"; $("res").textContent = "まだ書いていないよ"; return; }
+    var img = $("kc").toDataURL("image/png");   // 先生が見る一覧用（形を見るため、読み取りの前に写す）
+    var cands = gaveUp ? [] : String(KanjiCanvas.recognize("kc") || "").trim().split(/\s+/).filter(Boolean);
+    var rank = cands.indexOf(it.k), ok = !gaveUp && rank >= 0 && rank < 3;   // 候補の上位3つに正解が入れば○
+    log.push({k: it.k, y: it.y, ok: ok, img: img, rank: rank, top: cands.slice(0, 5).join(" ")});
+    $("cand").textContent = gaveUp ? "" : "読み取った候補：" + cands.slice(0, 5).join(" ");
+    $("res").className = "res " + (ok ? "ok" : "ng");
+    $("res").innerHTML = ok ? "⭕ せいかい！「" + it.k + "」" : "正しい字は「<span style='font-size:32px'>" + it.k + "</span>」";
+    $("go").textContent = "つぎへ"; $("go").onclick = function () { i++; q(); };
+    $("skip").classList.add("hide");
+  }
+  function done() {
+    var n = log.filter(function (x) { return x.ok; }).length;
+    app.innerHTML = '<div class="bar"><div class="t">✍️ 書いた字の一覧（先生が見る画面）</div><span class="chip">⭕ ' + n + ' / ' + log.length + '</span></div>' +
+      '<div class="card"><p class="hint">字の形（とめ・はね・はらい）は、この一覧を先生が目で見て確かめます。下の小さい字は、読み取った候補の順番です。</p><div class="wall">' +
+      log.map(function (x) { return '<div><img src="' + x.img + '" alt=""><div class="' + (x.ok ? "o" : "x") + '">' + (x.ok ? "⭕ " : "✖ ") + x.k + '</div><small class="hint">' + (x.rank >= 0 ? (x.rank + 1) + "番目" : "候補になし") + '</small></div>'; }).join("") +
+      '</div></div><button class="btn gold" id="again">もう一度</button>' +
+      '<p class="hint center">手書きの読み取り：<a href="https://github.com/asdfjkl/kanjicanvas" target="_blank" rel="noopener">KanjiCanvas</a>（MIT License）</p>';
+    $("again").onclick = function () { i = 0; log = []; q(); };
+  }
+  if (isPhone && !isIPad) phone(); else q();
+})();
+</script>
+</body>
+</html>

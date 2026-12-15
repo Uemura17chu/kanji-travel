@@ -1,0 +1,648 @@
+/* =========================================================
+   漢字トラベル 本体（1年版）
+   ・iPad で使う（スマホは不可）。先生の確認用に、パソコンでも開ける
+   ・単語トラベルの保存（成績QR・引っ越しQR）には一切ふれない。保存は KT（kt-core.js）だけ
+   ========================================================= */
+(function () {
+  var $ = function (id) { return document.getElementById(id); }, app = $("app");
+  var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]; }); };
+  var ua = navigator.userAgent;
+  var isIPad = /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  var isPhone = /iPhone|iPod|Android.+Mobile/.test(ua);
+  var G1 = window.KT_G1, ROUTE = window.KT_ROUTE;
+  var TANGO_COIN_URL = "https://uemura17chu.github.io/Tango-test/tango_travel/#coin";
+  var SET_N = 10;   // 1回の練習の問題数
+
+  /* ---------- 出題データ ---------- */
+  var ITEMS = G1.items.map(function (a) { return {u: a[0], k: a[1], w: a[2], i: a[3], y: a[4], on: !!a[5]}; });
+  var KYU = window.KT_KYU || {levels: [], items: []};   // 級別漢字チャレンジ（回の番号はマイナス：10級=-10 … 準2級=-21、2級=-2）
+  KYU.items.forEach(function (a) { ITEMS.push({u: a[0], k: a[1], w: a[2], i: a[3], y: a[4], on: !!a[5]}); });
+  function kyuLevel(u) { return KYU.levels.filter(function (l) { return l.u === u; })[0]; }
+  function unitName(u) { return u < 0 ? (kyuLevel(u) || {}).name + "の漢字" : "第" + u + "回"; }
+  function unitItems(u) { return ITEMS.filter(function (x) { return x.u === u; }); }
+  function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  // 語の後ろの送りがな（例：駆ける → ける）
+  function tail(it) { var t = ""; for (var j = it.i + 1; j < it.w.length; j++) { var c = it.w[j]; if (c >= "ぁ" && c <= "ゖ") t += c; else break; } return t; }
+  // 1回分の問題：まだ覚えていない字を先に、1字1問ずつ
+  function makeSet(u, n) {
+    var its = unitItems(u), byK = {};
+    its.forEach(function (x) { (byK[x.k] = byK[x.k] || []).push(x); });
+    var ks = shuffle(Object.keys(byK));
+    ks.sort(function (a, b) { return (KT.mastered(a) ? 1 : 0) - (KT.mastered(b) ? 1 : 0); });
+    var out = ks.slice(0, n).map(function (k) { return shuffle(byK[k])[0]; });
+    return shuffle(out);
+  }
+  // 語の中で読みが変わる形も正解にする（ひつ→ひっ、かく→がく、ひ→び・ぴ）
+  var DAK = {"か":"が","き":"ぎ","く":"ぐ","け":"げ","こ":"ご","さ":"ざ","し":"じ","す":"ず","せ":"ぜ","そ":"ぞ","た":"だ","ち":"ぢ","つ":"づ","て":"で","と":"ど","は":"ば","ひ":"び","ふ":"ぶ","へ":"べ","ほ":"ぼ"};
+  var HAN = {"は":"ぱ","ひ":"ぴ","ふ":"ぷ","へ":"ぺ","ほ":"ぽ"};
+  function yomiOK(it) {
+    var y = it.y, out = [y], f = y[0], l = y[y.length - 1];
+    if (it.i > 0 && DAK[f]) out.push(DAK[f] + y.slice(1));
+    if (it.i > 0 && HAN[f]) out.push(HAN[f] + y.slice(1));
+    if ("つちくき".indexOf(l) >= 0 && it.i < it.w.length - 1) out.push(y.slice(0, -1) + "っ");
+    return out;
+  }
+  function hira(s) { return String(s || "").replace(/[ァ-ヶ]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0x60); }).replace(/\s/g, ""); }
+  // 表示：漢字の部分を読みにした語（書く問題）／漢字の部分を目立たせた語（読む問題）
+  function wordAsYomi(it) { return esc(it.w.slice(0, it.i)) + '<span class="tgt">' + esc(it.y) + '</span>' + esc(it.w.slice(it.i + 1)); }
+  function wordAsKanji(it) { return esc(it.w.slice(0, it.i)) + '<span class="tgt">' + esc(it.k) + '</span>' + esc(it.w.slice(it.i + 1)); }
+
+  /* ---------- 旅 ---------- */
+  function trip(g) { var s = KT.get(); s.trip = s.trip || {}; s.trip[g] = s.trip[g] || {km: 0, arrived: 0}; return s.trip[g]; }
+  function stops(g) { return ROUTE[String(g)].stops; }
+  // 各宿場に着くまでの合計km（船は0km、距離が調査中の区間は仮に10km）
+  function marks(g) {
+    var st = stops(g), acc = 0, out = [];
+    st.forEach(function (s, i) {
+      if (i > 0) { var k = s.boat || s.kind === "start" ? 0 : (typeof s.km === "number" ? s.km : (s.kind === "ending" || s.kind === "modern" ? 0 : 10)); acc += k; }
+      out.push(Math.round(acc * 10) / 10);
+    });
+    return out;
+  }
+  function walk(km) {   // 進んだ距離を足し、新しく着いた宿場の番号の一覧を返す
+    var g = KT.grade() || 1, t = trip(g), m = marks(g), st = stops(g), got = [];
+    t.km = Math.round((t.km + km) * 10) / 10;
+    while (t.arrived + 1 < st.length && t.km >= m[t.arrived + 1]) { t.arrived++; got.push(t.arrived); }
+    KT.save(); return got;
+  }
+  function imgTag(s, cls) {
+    return '<div class="' + (cls || "stimg") + '"><img src="' + esc(s.img) + '" alt="" onerror="this.style.display=\'none\';this.parentNode.classList.add(\'noimg\')"><span class="ph">' +
+      (s.boat ? "⛵" : s.kind === "bus" ? "🚌" : s.kind === "goal" ? "🏁" : s.kind === "ending" ? "🌅" : "🏯") + '<br><small>イラスト準備中</small></span></div>';
+  }
+  function stationInfo(s, nextKm) {
+    var h = '<div class="sname">' + esc(s.name) + ' <small>（' + esc(s.yomi) + '）</small></div><div class="hint">' + esc(s.place) + (s.from_nihonbashi ? '　日本橋から ' + esc(s.from_nihonbashi) : '') + '</div>';
+    if (s.to_here && typeof s.km === "number") h += '<div class="facts"><span>🚶 前の宿場から ' + esc(s.to_here) + '（約' + s.km + 'km）</span>' +
+      (s.boat ? '<span>⛵ ここまでは船。歩かないので 0kcal</span>' : '<span>⏱ 歩いて約' + Math.floor(s.walk_min / 60) + '時間' + (s.walk_min % 60) + '分</span><span>🔥 約' + s.kcal + 'kcal（おにぎり約' + s.onigiri + '個分）</span>') + '</div>';
+    if (s.meibutsu) h += '<div class="fact">🍡 名物：' + esc(s.meibutsu) + '</div>';
+    if (s.midokoro) h += '<div class="fact">📍 見どころ：' + esc(s.midokoro) + '</div>';
+    if (s.mame) h += '<div class="fact">💡 ' + esc(s.mame) + '</div>';
+    return h;
+  }
+
+  /* ---------- 画面の部品 ---------- */
+  function bar(t, back) {
+    var s = KT.get();
+    return '<div class="bar">' + (back ? '<button class="back" id="bk">← もどる</button>' : '') + '<div class="t">' + t + '</div>' +
+      (s ? '<button class="chip coin" id="coin" title="コイン">🪙 ' + s.coins + '</button>' : '') + '</div>';
+  }
+  function wire(back) {
+    if ($("bk")) $("bk").onclick = back || home;
+    if ($("coin")) $("coin").onclick = coinInfo;
+  }
+  function modal(html, onclose) {
+    var m = document.createElement("div"); m.className = "modal"; m.innerHTML = '<div class="mbox">' + html + '<button class="btn" id="mok">OK</button></div>';
+    document.body.appendChild(m);
+    m.querySelector("#mok").onclick = function () { m.remove(); if (onclose) onclose(); };
+  }
+  function coinInfo() {
+    var s = KT.get();
+    modal('<div class="h1">🪙 コイン ' + s.coins + '</div><p>練習で正解1問 1コイン、いん石・もぐらたたきは正解1問 0.5コイン。漫画で字を書くと 1コイン（その話の1回目だけ）。</p>' +
+      '<p class="hint">漢字トラベルのコインは、ここにたまっていきます。単語トラベルのコインといっしょに使えるようにする準備をしています。使えるようになったら、たまった分は全部、単語トラベルに入ります。</p>' +
+      '<a class="btn gold" href="' + TANGO_COIN_URL + '">単語トラベルのコイン交換所を開く</a>');
+  }
+  function phone() {
+    app.innerHTML = '<div class="card center" style="margin-top:40px"><div class="h1">📱 漢字トラベルは、スマホではできません</div><p class="hint" style="font-size:17px">学校の <b>iPad</b> で開いてね。</p></div>';
+  }
+
+  /* ---------- 登録 ---------- */
+  function regScreen(msg) {
+    app.innerHTML = '<div class="logoK">✍️ 漢字トラベル</div><div class="card"><div class="h1">はじめに</div>' +
+      '<p>4けたの番号と名前を入れてね。<br><small class="hint">例：1年4組15番 → <b>1415</b></small></p>' +
+      '<input id="num" class="inp" inputmode="numeric" maxlength="4" placeholder="4けたの番号" autocomplete="off">' +
+      '<input id="nm" class="inp" placeholder="名前" autocomplete="off">' +
+      '<div class="err">' + esc(msg || "") + '</div><button class="btn" id="go">つぎへ</button>' +
+      '<p class="hint">この番号と名前は、国語の先生に見せるQRにだけ入ります。単語トラベルとは別に保存します。</p></div>';
+    $("go").onclick = function () {
+      var r = KT.checkNumber($("num").value), nm = $("nm").value.trim();
+      if (!r.ok) return regScreen(r.msg);
+      if (!nm && KT.C.TEST_NUMS.indexOf(r.num) < 0) return regScreen("名前を入れてください");
+      app.innerHTML = '<div class="card center"><div class="h1">これでいい？</div><div class="big">' + r.label + '</div><div class="big">' + esc(nm || "先生（確認用）") + '</div>' +
+        '<p class="hint">一度決めると、自分では変えられません。まちがえたときは先生に言ってね。</p><button class="btn" id="yes">はい</button><button class="btn gray" id="no">入れなおす</button></div>';
+      $("no").onclick = function () { regScreen(); };
+      $("yes").onclick = function () { var x = KT.register(r.num, nm); if (!x.ok) return regScreen(x.msg); opening(); };
+    };
+  }
+  function newGradeScreen(msg) {
+    var g = KT.grade();
+    app.innerHTML = '<div class="card"><div class="h1">🌸 ' + g + '年生になったね！</div><p>新しい4けたの番号を入れてね（' + g + 'から始まる番号）。</p>' +
+      '<input id="num" class="inp" inputmode="numeric" maxlength="4"><div class="err">' + esc(msg || "") + '</div><button class="btn" id="go">決定</button>' +
+      '<p class="hint">今までの旅と記録は、そのまま引きつぎます。</p></div>';
+    $("go").onclick = function () { var r = KT.setGradeNumber($("num").value); if (!r.ok) return newGradeScreen(r.msg); opening(); };
+  }
+  // 夜行バスで日本橋へ（各学年の最初）
+  function opening() {
+    var g = KT.grade() || 1, st = stops(g), t = trip(g);
+    if (t.started) return home();
+    t.started = 1; KT.save();
+    app.innerHTML = bar("✍️ 漢字トラベル") + '<div class="card">' + imgTag(st[0]) + stationInfo(st[0]) + '<button class="btn" id="go">夜行バスに乗る 🚌</button></div>';
+    wire();
+    $("go").onclick = function () {
+      t.arrived = 1; KT.save();
+      app.innerHTML = bar("✍️ 漢字トラベル") + '<div class="card">' + imgTag(st[1]) + stationInfo(st[1]) +
+        '<p class="story">バスを降りると……まわりは江戸時代！<br>' + esc(ROUTE[String(g)].title) + 'の旅がはじまります。漢字を1問正解するごとに、100m進めます。</p><button class="btn" id="go2">旅をはじめる</button></div>';
+      wire(); $("go2").onclick = home;
+    };
+  }
+
+  /* ---------- ホーム ---------- */
+  function recommend() {
+    for (var u = 1; u <= 36; u++) {
+      var ks = G1.units[u - 1].kanji.split(""), m = ks.filter(KT.mastered).length;
+      if (m < ks.length * 0.8) return u;
+    }
+    return 1;
+  }
+  function home() {
+    var s = KT.get(), g = KT.grade() || 1, st = stops(g), t = trip(g), m = marks(g);
+    var cur = st[t.arrived], nxt = st[t.arrived + 1];
+    var left = nxt ? Math.max(0, Math.round((m[t.arrived + 1] - t.km) * 10) / 10) : 0;
+    var rec = recommend(), num = KT.curNum();
+    var h = bar("✍️ 漢字トラベル") + '<div class="who">' + esc(num) + '　' + esc(s.name) + (KT.isTester() ? '　<span class="chip">先生の確認用</span>' : '') + '</div>';
+    h += '<div class="card trip">' + imgTag(cur) + '<div class="now">いま：<b>' + esc(cur.name) + '</b>（' + (t.arrived) + '番目）</div>' +
+      (nxt ? '<div class="prog"><div style="width:' + Math.max(0, Math.min(100, Math.round(100 * (t.km - m[t.arrived]) / Math.max(0.1, m[t.arrived + 1] - m[t.arrived])))) + '%"></div></div><div class="hint">次の「' + esc(nxt.name) + '」まで あと ' + left + 'km（あと' + Math.ceil(Math.round(left / KT.C.KM_PER_OK * 1000) / 1000) + '問正解）</div>' : '<div class="hint">ゴール！</div>') +
+      '<div class="hint">歩いた距離 ' + t.km + 'km　正解 ' + s.ok + '問</div><button class="btn gray small" id="info">この宿場のこと</button></div>';
+    var mp = (g === 1 && s.manga && s.manga["1"]) ? s.manga["1"].pend.length : 0;
+    if (mp) h += '<button class="btn" id="mpend" style="background:#e0405a">📖 漫画のつづきを読む（' + mp + '話）</button>';
+    h += '<button class="btn gold" id="rec">⭐ おすすめ：第' + rec + '回 ' + esc(G1.units[rec - 1].title) + '</button>';
+    var vac = KT.vacation();
+    if (vac) h += missionCard(vac);
+    var lc = KT.lifecycle();
+    if (lc === "final" && g === 3) h += '<div class="card"><b>🎓 卒業の準備</b><p class="hint">3月1日に記録は消えます。先生にQRを見せ終わったら、自分で消すこともできます。</p><button class="btn gray small" id="wipe">記録を消す</button></div>';
+    // 学年ごとの漢字（2年は1年と2年、3年は全学年）
+    h += '<div class="sec">1年の漢字（36回・420字）</div>';
+    var prevBig = "";
+    G1.units.forEach(function (un) {
+      if (un.big !== prevBig) { h += '<div class="bigu">' + esc(un.big) + '</div>'; prevBig = un.big; }
+      var ks = un.kanji.split(""), mm = ks.filter(KT.mastered).length;
+      h += '<button class="unit' + (un.n === rec ? ' rec' : '') + '" data-u="' + un.n + '"><span class="un">第' + un.n + '回</span><span class="ut">' + esc(un.title) + '</span><span class="uk">' + esc(un.kanji) + '</span><span class="um">' + mm + '/' + ks.length + '</span></button>';
+    });
+    if (g >= 2) h += '<div class="sec">2年の漢字</div><div class="card hint">準備中です。</div>';
+    if (g >= 3) h += '<div class="sec">3年の漢字</div><div class="card hint">準備中です。</div>';
+    h += '<div class="sec">そのほか</div><div class="homegrid2">' +
+      '<button class="btn gray" id="album">🗾 旅のアルバム</button><button class="btn gray" id="wall">🖼 書いた字の一覧</button>' +
+      '<button class="btn gray" id="qr">📱 国語の先生に見せるQR</button><button class="btn gray" id="kyu">🏅 級別漢字チャレンジ</button></div>' +
+      '<p class="hint center src">読みは文化庁「常用漢字表」と文部科学省「音訓の小・中・高等学校段階別割り振り表」によります。<br>手書きの読み取り：<a href="https://github.com/asdfjkl/kanjicanvas" target="_blank" rel="noopener">KanjiCanvas</a>（MIT License）</p>';
+    app.innerHTML = h; wire();
+    $("info").onclick = function () { modal(imgTag(cur) + stationInfo(cur)); };
+    if ($("mget")) $("mget").onclick = function () { missionGet(vac); home(); };
+    if ($("mpend")) $("mpend").onclick = function () { var n = mstate().pend[0], e = MANGA.filter(function (x) { return x.n === n; })[0]; if (e) manga(e, home); };
+    $("rec").onclick = function () { unit(rec); };
+    Array.prototype.forEach.call(document.querySelectorAll(".unit"), function (b) { b.onclick = function () { unit(+b.getAttribute("data-u")); }; });
+    $("album").onclick = album; $("wall").onclick = wall; $("qr").onclick = qrScreen;
+    $("kyu").onclick = kyuHome;
+    if ($("wipe")) $("wipe").onclick = function () { if (confirm("漢字トラベルの記録を全部消します。いいですか？（単語トラベルの記録は消えません）")) { KT.clearAll(); boot(); } };
+  }
+
+  /* ---------- 回のページ ---------- */
+  function unit(u) {
+    var L = u < 0 ? kyuLevel(u) : null;
+    var un = L ? {big: "🏅 級別漢字チャレンジ", title: L.name + "の漢字（" + L.kanji.length + "字）", kanji: L.kanji} : G1.units[u - 1], ks = un.kanji.split(""), q = KT.quiet();
+    var h = bar(unitName(u), true) + '<div class="card"><div class="hint">' + esc(un.big) + '</div><div class="h1">' + esc(un.title) + '</div><div class="kgrid">' +
+      ks.map(function (k) { var x = KT.get().kanji[k] || {o: 0, x: 0}; return '<span class="' + (KT.mastered(k) ? "m" : "") + '">' + esc(k) + '<small>' + x.o + '</small></span>'; }).join("") +
+      '</div><p class="hint">字の下の数字は正解した回数。3回以上正解すると「覚えた」になります。</p></div>' +
+      '<div class="modes"><button class="mode" data-m="write">✍️<b>書く</b><small>読みを見て、指で書く</small></button>' +
+      '<button class="mode" data-m="read">⌨️<b>読む</b><small>キーボードで読みを打つ</small></button>' +
+      '<button class="mode" data-m="readhand">✍️<b>読む（手書き）</b><small>ひらがなを指で書く</small></button>' +
+      '<button class="mode' + (q ? ' lock' : '') + '" data-m="meteor">☄️<b>いん石</b><small>正しい読みでいん石をこわす</small></button>' +
+      '<button class="mode' + (q ? ' lock' : '') + '" data-m="mole">🐹<b>もぐらたたき</b><small>読みに合う漢字をたたく</small></button></div>';
+    app.innerHTML = h; wire(u < 0 ? kyuHome : home);
+    Array.prototype.forEach.call(document.querySelectorAll(".mode"), function (b) {
+      b.onclick = function () {
+        var m = b.getAttribute("data-m");
+        if ((m === "meteor" || m === "mole") && KT.quiet()) return modal('<p>平日の昼間（8時30分〜15時40分）は、ゲームはできません。放課後や土日・祝日に遊んでね。<br>「書く」「読む」はいつでもできます。</p>');
+        var set = makeSet(u, SET_N);
+        ({write: writeQ, read: readQ, readhand: readHand, meteor: meteor, mole: mole})[m](u, set, 0, []);
+      };
+    });
+  }
+
+  /* ---------- 結果と旅の進み ---------- */
+  function after(ok, it, game) { var km = KT.record(ok, it.u, it.k, game); return km ? walk(km) : []; }
+  function result(u, log, again) {
+    var n = log.filter(function (x) { return x.ok; }).length;
+    var h = bar("けっか", true) + '<div class="card center"><div class="h1">' + n + ' / ' + log.length + ' 問 せいかい！</div><p>' + (Math.round(n * KT.C.KM_PER_OK * 10) / 10) + 'km 進みました。</p>' +
+      '<div class="rlist">' + log.map(function (x) { return '<div class="' + (x.ok ? "o" : "x") + '">' + (x.ok ? "⭕" : "✖") + ' ' + esc(x.it.w) + '（' + esc(x.it.y) + '）</div>'; }).join("") + '</div></div>' +
+      '<button class="btn" id="again">もう一度</button><button class="btn gray" id="back">' + esc(unitName(u)) + 'にもどる</button>';
+    app.innerHTML = h; wire(function () { unit(u); });
+    $("again").onclick = again; $("back").onclick = function () { unit(u); };
+    var got = [], t = trip(KT.grade() || 1);
+    log.forEach(function (x) { if (x.got && !x.shown) got = got.concat(x.got); });
+    if (got.length) showArrivals(got);
+  }
+  function arrive(list, i, fin) {
+    if (i >= list.length) return fin && fin();
+    var g = KT.grade() || 1, s = stops(g)[list[i]];
+    var title = s.kind === "goal" ? "🏁 ゴール！" : s.kind === "ending" ? "🌅 旅のおわり" : s.boat ? "⛵ 船に乗った！" : "🏯 着いた！";
+    modal('<div class="h1">' + title + '</div>' + imgTag(s) + stationInfo(s), function () { arrive(list, i + 1, fin); });
+  }
+
+  /* ---------- 級別漢字チャレンジ（級ごとの漢字を、書く・読むで練習） ---------- */
+  function kyuHome() {
+    var h = bar("🏅 級別漢字チャレンジ", true) + '<div class="card"><p class="hint">級ごとの漢字を練習できます。中学校で習う漢字は、おもに4級・3級・準2級・2級に入っています。小学校の漢字（10級〜5級）のふく習もできます。</p></div><div class="kyulist">';
+    KYU.levels.slice().reverse().forEach(function (l) {
+      var ks = l.kanji.split(""), mm = ks.filter(KT.mastered).length;
+      h += '<button class="unit kyu" data-u="' + l.u + '"><b>' + esc(l.name) + '</b><small>' + ks.length + '字</small><div class="prog"><div style="width:' + Math.round(100 * mm / ks.length) + '%"></div></div><small>覚えた ' + mm + '字</small></button>';
+    });
+    app.innerHTML = h + '</div>'; wire();
+    Array.prototype.forEach.call(document.querySelectorAll(".unit.kyu"), function (b) { b.onclick = function () { unit(+b.getAttribute("data-u")); }; });
+  }
+
+  /* ---------- 長期休みのミッション（冬休み・春休み・夏休み） ---------- */
+  // 1日に20問正解するとミッション達成。その日のうちに「受けとる」で10コイン。休みのあいだに10日達成すると、完走ボーナス100コイン。
+  var MS_DAY = 20, MS_COIN = 10, MS_DAYS = 10, MS_BONUS = 100;
+  function msKey(vac) { var d = KT.today(), y = +d.slice(0, 4); if (vac === "冬休み" && d.slice(5, 7) === "01") y--; return y + vac; }
+  function msState(vac) { var s = KT.get(); s.ms = s.ms || {}; var k = msKey(vac); s.ms[k] = s.ms[k] || {days: {}, bonus: 0}; return s.ms[k]; }
+  function missionCard(vac) {
+    var m = msState(vac), d = KT.today(), o = (KT.get().days[d] || {o: 0}).o, n = Object.keys(m.days).length, got = !!m.days[d];
+    var h = '<div class="card mission"><b>🎒 ' + vac + 'のミッション</b>' +
+      '<div class="hint">1日に ' + MS_DAY + '問 正解しよう（どの回でも、書く・読むどちらでもOK）。達成すると 🪙' + MS_COIN + '。' + MS_DAYS + '日達成すると、完走ボーナス 🪙' + MS_BONUS + '！</div>' +
+      '<div class="prog"><div style="width:' + Math.min(100, Math.round(100 * o / MS_DAY)) + '%"></div></div>' +
+      '<div class="hint">今日 ' + Math.min(o, MS_DAY) + ' / ' + MS_DAY + '問　｜　達成した日 ' + n + ' / ' + MS_DAYS + '日' + (m.bonus ? '　🏅 完走！' : '') + '</div>';
+    if (got) h += '<div class="hint" style="color:#22a06b;font-weight:700">✅ 今日のミッションは達成ずみ</div>';
+    else if (o >= MS_DAY) h += '<button class="btn gold" id="mget">🎉 今日のミッション達成！ 🪙' + MS_COIN + ' 受けとる</button>';
+    return h + '</div>';
+  }
+  function missionGet(vac) {
+    var m = msState(vac), d = KT.today(), s = KT.get(), o = (s.days[d] || {o: 0}).o;
+    if (m.days[d] || o < MS_DAY) return;
+    m.days[d] = 1; s.coins += MS_COIN; var msg = vac + 'のミッション達成！ 🪙+' + MS_COIN;
+    if (!m.bonus && Object.keys(m.days).length >= MS_DAYS) { m.bonus = 1; s.coins += MS_BONUS; msg += '<br>🏅 ' + MS_DAYS + '日達成！ 完走ボーナス 🪙+' + MS_BONUS; }
+    KT.save(); modal('<div class="h1">🎒 ' + msg + '</div>');
+  }
+
+  /* ---------- 書くと進む漫画（宿場に着いた瞬間、前ぶれなしに全画面で出る） ---------- */
+  var MANGA = window.KT_MANGA_G1 || [];
+  var LEAD = {A: "A", B: "B", C: "C", D: "D", E: "E"};
+  var EXTRA = {"羽": {w: "一羽", i: 1, y: "わ"}};   // 1年の420字にない字（例外）の読み
+  function mstate() { var s = KT.get(); s.manga = s.manga || {}; var g = String(KT.grade() || 1); s.manga[g] = s.manga[g] || {done: {}, pend: []}; return s.manga[g]; }
+  function epForStop(idx) { var g = KT.grade() || 1; if (g !== 1) return null; var n = idx - 1; return MANGA.filter(function (e) { return e.n === n; })[0] || null; }
+  function epItem(e) {
+    if (EXTRA[e.k]) { var x = EXTRA[e.k]; return {u: 0, k: e.k, w: x.w, i: x.i, y: x.y}; }
+    var c = ITEMS.filter(function (x) { return x.k === e.k; });
+    c.sort(function (a, b) { return (b.w.length > 1 ? 1 : 0) - (a.w.length > 1 ? 1 : 0); });   // 1字だけの語より、ことばの形を優先
+    return c.length ? c[0] : {u: 0, k: e.k, w: e.k, i: 0, y: "？"};
+  }
+  function choices(e) {   // 「見つけて書く回」：正しい字と、まぎらわしい字を3つ並べる（タップでは正解にしない）
+    var pool = ITEMS.filter(function (x) { return x.k !== e.k; }).map(function (x) { return x.k; });
+    var o = shuffle(pool.filter(function (k, i) { return pool.indexOf(k) === i; })).slice(0, 2);
+    return shuffle(o.concat([e.k]));
+  }
+  function mangaQueue(list, done) {   // 着いた宿場の漫画を順に出して、最後に done
+    var i = 0;
+    (function next() {
+      if (i >= list.length) return done && done();
+      var e = epForStop(list[i++]); if (!e) return next();
+      manga(e, next);
+    })();
+  }
+  function manga(e, done) {
+    var st = mstate(), it = epItem(e), find = e.n % 5 === 0, miss = 0, finished = false;
+    var who = e.lead === "全員" ? "みんな" : LEAD[e.lead] || "仲間";
+    var mask = function (s) { return esc(s).split(esc(e.k)).join("○"); };
+    var ov = document.createElement("div"); ov.className = "manga";
+    var num = ("0" + e.n).slice(-2);
+    ov.innerHTML = '<div class="mtop"><span class="mno">第' + e.n + '話　' + esc(e.place) + '</span><button class="mstop" id="mstop">途中でやめる</button></div>' +
+      '<div class="mttl">' + esc(e.title) + '</div>' +
+      '<div class="mimg" id="mimg"><img id="mpic" src="manga/g1/g1_m' + num + '.webp" alt=""><div class="mph">🎨 漫画の絵は準備中</div></div>' +
+      '<div class="mtxt">' + mask(e.text.replace(/生徒が/g, "きみが")) + '</div>' +
+      '<div class="mwrite"><div class="ex">' + esc(e.where) + 'に、色のついた読みの字を書こう</div><div class="word">' + wordAsYomi(it) + '</div>' +
+      (find ? '<div class="mfind">この中に、書く字があるよ。見つけて、自分で書こう<div>' + choices(e).map(function (k) { return '<span>' + esc(k) + '</span>'; }).join("") + '</div></div>' : '') +
+      '<div id="mpadHere"></div><div class="res" id="mres"></div>' +
+      '<div class="row" style="justify-content:center"><button class="btn gray small" style="width:auto;padding:11px 22px" id="mundo">↩ 1画もどす</button>' +
+      '<button class="btn gray small" style="width:auto;padding:11px 22px" id="mclr">🧽 ぜんぶ消す</button></div>' +
+      '<button class="btn" id="mgo">書けた！</button></div>';
+    document.body.appendChild(ov); ov.scrollTop = 0;
+    // 書く枠：絵があれば、絵の中の白いところ（凧・札など）に重ねる。絵がまだなら、下にふつうの枠を出す
+    var pad = document.createElement("div"); pad.className = "pad"; pad.id = "mpad"; pad.innerHTML = '<div class="ghost" id="ghost"></div>';
+    var cv = document.createElement("canvas"); cv.id = "mkc";
+    var pic = ov.querySelector("#mpic"), box = ov.querySelector("#mimg"), placed = false;
+    function place(onPic) {
+      if (placed) return; placed = true;
+      if (onPic) {
+        var P = e.pad || {x: 0.5, y: 0.76, s: 0.46};   // 絵の幅に対する割合（中心x・中心y・一辺）
+        pad.classList.add("onpic"); pad.style.left = (P.x - P.s / 2) * 100 + "%"; pad.style.width = P.s * 100 + "%";
+        pad.style.top = "calc(" + (P.y * 100) + "% - " + (P.s / 2) * 100 + "cqw)";
+        box.appendChild(pad);
+      } else { box.classList.add("noimg"); ov.querySelector("#mpadHere").appendChild(pad); }
+      pad.appendChild(cv);
+      var w = Math.round(pad.getBoundingClientRect().width) || 300; cv.width = w; cv.height = w;
+      KanjiCanvas.init("mkc");
+      pad.querySelector(".ghost").style.fontSize = Math.round(w * 0.78) + "px";
+      if (onPic) setTimeout(function () { pad.scrollIntoView({block: "center"}); }, 900);   // まず絵を見せてから、書くところへ
+    }
+    if (pic.complete && pic.naturalWidth) place(true); else { pic.onload = function () { place(true); }; pic.onerror = function () { pic.style.display = "none"; place(false); }; }
+    function clear() { if (placed) KanjiCanvas.erase("mkc"); }
+    ov.querySelector("#mundo").onclick = function () { if (placed) KanjiCanvas.deleteLast("mkc"); };
+    ov.querySelector("#mclr").onclick = clear;
+    function close() { ov.remove(); if (done) done(); }
+    ov.querySelector("#mstop").onclick = function () {   // 先生に「やめなさい」と言われたら、すぐやめられる。宿場とコインは消えない
+      if (finished) return close();
+      if (st.pend.indexOf(e.n) < 0) st.pend.push(e.n); KT.save(); close();
+    };
+    var res = ov.querySelector("#mres"), go = ov.querySelector("#mgo");
+    go.onclick = function () {
+      if (finished) return close();
+      var pat = placed ? (KanjiCanvas["recordedPattern_mkc"] || []) : [];
+      if (!pat.length) { res.className = "res ng"; res.textContent = "まだ書いていないよ"; return; }
+      var cands = String(KanjiCanvas.recognize("mkc") || "").trim().split(/\s+/).filter(Boolean);
+      var r = cands.indexOf(e.k), ok = r >= 0 && r < 3;
+      if (!ok) {
+        miss++; clear();
+        if (miss === 1) { res.className = "res ng"; res.textContent = "「ちょっと待って！」" + who + "が止めた。もう一回書いてみよう"; }
+        else { res.className = "res ng"; res.innerHTML = "まちがえていいんだよ。うすい字をお手本にして、もう一回書こう"; ov.querySelector("#ghost").textContent = e.k; }
+        return;
+      }
+      finished = true;
+      var first = !st.done[e.n]; st.done[e.n] = 1;
+      var pi = st.pend.indexOf(e.n); if (pi >= 0) st.pend.splice(pi, 1);
+      var s = KT.get(); if (first) { s.coins += 1; }
+      KT.save();
+      KT.addWall(small(cv), e.k, true);
+      res.className = "res ok";
+      res.innerHTML = "⭕ 書けた！ お話が先へ進むよ" + (first ? "（🪙 +1）" : "") + (e.hist ? '<div class="mhist">📜 ほんとうにあった話：' + esc(e.hist) + '</div>' : "");
+      go.textContent = "つぎへ"; ov.querySelector("#mstop").textContent = "とじる";
+      res.scrollIntoView({block: "center"});
+    };
+  }
+  function showArrivals(got, after) { if (!got || !got.length) return after && after(); mangaQueue(got, function () { arrive(got, 0, after); }); }
+
+  /* ---------- 読む（手書き）：読みを、ひらがなで1字ずつ指で書く ---------- */
+  var SMALL = {"ぁ": "あ", "ぃ": "い", "ぅ": "う", "ぇ": "え", "ぉ": "お", "っ": "つ", "ゃ": "や", "ゅ": "ゆ", "ょ": "よ", "ゎ": "わ"};
+  function big(c) { return SMALL[c] || c; }
+  // ひらがなの読み取り：書いた形を71字の手本とくらべ、近い順に並べる（KanjiCanvasの漢字用の判定は、画数の少ないひらがなが苦手なため）
+  function resamp(s, n) {
+    if (s.length < 2) { var o = []; for (var q = 0; q < n; q++) o.push(s[0]); return o; }
+    var L = [0]; for (var i = 1; i < s.length; i++) L.push(L[i - 1] + Math.hypot(s[i][0] - s[i - 1][0], s[i][1] - s[i - 1][1]));
+    var T = L[L.length - 1] || 1, out = [], j = 0;
+    for (var k = 0; k < n; k++) {
+      var d = T * k / (n - 1); while (j < L.length - 2 && L[j + 1] < d) j++;
+      var t = (d - L[j]) / ((L[j + 1] - L[j]) || 1), a = s[j], b = s[j + 1];
+      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+    }
+    return out;
+  }
+  function normStrokes(S) {
+    var xs = [], ys = []; S.forEach(function (s) { s.forEach(function (p) { xs.push(p[0]); ys.push(p[1]); }); });
+    var mx = Math.min.apply(null, xs), Mx = Math.max.apply(null, xs), my = Math.min.apply(null, ys), My = Math.max.apply(null, ys);
+    var sc = Math.max(Mx - mx, My - my) || 1, cx = (Mx + mx) / 2, cy = (My + my) / 2;
+    return S.map(function (s) { return resamp(s, 16).map(function (p) { return [(p[0] - cx) / sc, (p[1] - cy) / sc]; }); });
+  }
+  function hiraDist(A, B) {
+    var n = Math.min(A.length, B.length), d = 0;
+    for (var i = 0; i < n; i++) for (var k = 0; k < 16; k++) d += Math.hypot(A[i][k][0] - B[i][k][0], A[i][k][1] - B[i][k][1]);
+    return d / (n * 16) + 0.25 * Math.abs(A.length - B.length);
+  }
+  function hiraRank(id) {
+    var raw = (KanjiCanvas["recordedPattern_" + id] || []).map(function (s) { return s.map(function (p) { return [p[0], p[1]]; }); }).filter(function (s) { return s.length; });
+    if (!raw.length) return [];
+    var A = normStrokes(raw), H = window.KT_HIRA_STROKES || {};
+    return Object.keys(H).map(function (c) { return [c, hiraDist(A, H[c])]; }).sort(function (a, b) { return a[1] - b[1]; }).map(function (x) { return x[0]; });
+  }
+  function readHand(u, set, i, log) {
+    if (i >= set.length) return result(u, log, function () { readHand(u, makeSet(u, SET_N), 0, []); });
+    var it = set[i], ys = it.y.split(""), pos = 0, got = [], done = false;
+    app.innerHTML = bar("✍️ 読む（手書き）　" + (i + 1) + " / " + set.length, true) +
+      '<div class="card"><div class="ex">色のついた漢字の読みを、ひらがなで1字ずつ書こう</div><div class="word">' + wordAsKanji(it) + '</div>' +
+      '<div class="slots" id="slots">' + ys.map(function (c, j) { return '<span id="sl' + j + '"' + (j ? '' : ' class="now"') + '></span>'; }).join("") + '</div>' +
+      '<div class="hint" style="text-align:center">小さい「っ・ゃ・ゅ・ょ」も、ふつうの大きさで書いてOK</div>' +
+      '<div class="pad" id="pad"></div><div class="res" id="res"></div>' +
+      '<div class="row" style="justify-content:center"><button class="btn gray small" style="width:auto;padding:11px 22px" id="undo">↩ 1画もどす</button>' +
+      '<button class="btn gray small" style="width:auto;padding:11px 22px" id="clr">🧽 ぜんぶ消す</button></div>' +
+      '<button class="btn" id="go">この字でOK → 次の字</button><button class="btn gray small" id="skip">わからない（答えを見る）</button></div>';
+    wire(function () { unit(u); });
+    var pad = $("pad"), w = Math.round(pad.getBoundingClientRect().width) || 300;
+    pad.innerHTML = '<canvas id="kc" width="' + w + '" height="' + w + '"></canvas>';
+    KanjiCanvas.init("kc");
+    $("undo").onclick = function () { KanjiCanvas.deleteLast("kc"); };
+    $("clr").onclick = function () { KanjiCanvas.erase("kc"); };
+    function finish(gaveUp) {
+      if (done) return; done = true;
+      var ok = !gaveUp && got.length === ys.length && got.every(function (c, j) { return c; });
+      var r = after(ok, it); log.push({it: it, ok: ok, got: r, shown: !!r.length});
+      if (r.length) setTimeout(function () { showArrivals(r); }, 700);
+      $("res").className = "res " + (ok ? "ok" : "ng");
+      $("res").innerHTML = ok ? "⭕ せいかい！「" + esc(it.w) + "」" : "読みは「" + esc(it.y) + "」（" + esc(it.w) + "）";
+      $("go").textContent = "つぎへ"; $("go").onclick = function () { readHand(u, set, i + 1, log); };
+      $("skip").classList.add("hide");
+    }
+    $("go").onclick = function () {
+      if (done) return;
+      var pat = KanjiCanvas["recordedPattern_kc"] || [];
+      if (!pat.length) { $("res").className = "res ng"; $("res").textContent = "まだ書いていないよ"; return; }
+      var c = hiraRank("kc"), want = big(ys[pos]);
+      var r = c.map(big).indexOf(want), hit = r >= 0 && r < 3;   // 候補の上位3つに入れば○
+      got[pos] = hit;
+      $("sl" + pos).textContent = hit ? ys[pos] : (c[0] || "？"); $("sl" + pos).className = hit ? "o" : "x";
+      KanjiCanvas.erase("kc"); $("res").textContent = "";
+      pos++;
+      if (pos >= ys.length) return finish(false);
+      $("sl" + pos).className = "now";
+      if (pos === ys.length - 1) $("go").textContent = "この字でOK → こたえる";
+    };
+    $("skip").onclick = function () { finish(true); };
+  }
+
+  /* ---------- 書く（指で書く） ---------- */
+  function writeQ(u, set, i, log) {
+    if (i >= set.length) return result(u, log, function () { writeQ(u, makeSet(u, SET_N), 0, []); });
+    var it = set[i];
+    app.innerHTML = bar("✍️ 書く　" + (i + 1) + " / " + set.length, true) +
+      '<div class="card"><div class="ex">色のついた読みを、漢字で書こう</div><div class="word">' + wordAsYomi(it) + '</div>' +
+      '<div class="pad" id="pad"></div><div class="cand" id="cand"></div><div class="res" id="res"></div>' +
+      '<div class="row" style="justify-content:center"><button class="btn gray small" style="width:auto;padding:11px 22px" id="undo">↩ 1画もどす</button>' +
+      '<button class="btn gray small" style="width:auto;padding:11px 22px" id="clr">🧽 ぜんぶ消す</button></div>' +
+      '<button class="btn" id="go">こたえる</button><button class="btn gray small" id="skip">わからない（答えを見る）</button></div>';
+    wire(function () { unit(u); });
+    var pad = $("pad"), w = Math.round(pad.getBoundingClientRect().width) || 300;
+    pad.innerHTML = '<canvas id="kc" width="' + w + '" height="' + w + '"></canvas>';
+    KanjiCanvas.init("kc");
+    $("undo").onclick = function () { KanjiCanvas.deleteLast("kc"); };
+    $("clr").onclick = function () { KanjiCanvas.erase("kc"); $("res").textContent = ""; $("cand").textContent = ""; };
+    var done = false;
+    function judge(gaveUp) {
+      if (done) return;
+      var pat = KanjiCanvas["recordedPattern_kc"] || [];
+      if (!gaveUp && !pat.length) { $("res").className = "res ng"; $("res").textContent = "まだ書いていないよ"; return; }
+      done = true;
+      var img = small($("kc"));
+      var cands = gaveUp ? [] : String(KanjiCanvas.recognize("kc") || "").trim().split(/\s+/).filter(Boolean);
+      var rank = cands.indexOf(it.k), ok = !gaveUp && rank >= 0 && rank < 3;   // 候補の上位3つに正解が入れば○
+      if (!gaveUp) KT.addWall(img, it.k, ok);
+      var got = after(ok, it);
+      log.push({it: it, ok: ok, got: got, shown: !!got.length});
+      if (got.length) setTimeout(function () { showArrivals(got); }, 700);   // 練習の途中でも、着いた瞬間に漫画が出る
+      $("res").className = "res " + (ok ? "ok" : "ng");
+      $("res").innerHTML = ok ? "⭕ せいかい！「" + esc(it.w) + "」" : "正しい字は「<span class='bigk'>" + esc(it.k) + "</span>」（" + esc(it.w) + "）";
+      $("go").textContent = "つぎへ"; $("go").onclick = function () { writeQ(u, set, i + 1, log); };
+      $("skip").classList.add("hide");
+    }
+    $("go").onclick = function () { judge(false); };
+    $("skip").onclick = function () { judge(true); };
+  }
+  function small(cv) {   // 書いた字を小さな画像にする（書いた字の一覧用）
+    try { var c = document.createElement("canvas"); c.width = c.height = 96; var x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 96, 96); x.drawImage(cv, 0, 0, 96, 96); return c.toDataURL("image/png"); } catch (e) { return ""; }
+  }
+
+  /* ---------- 読む（キーボード） ---------- */
+  function readQ(u, set, i, log) {
+    if (i >= set.length) return result(u, log, function () { readQ(u, makeSet(u, SET_N), 0, []); });
+    var it = set[i];
+    app.innerHTML = bar("⌨️ 読む　" + (i + 1) + " / " + set.length, true) +
+      '<div class="card"><div class="ex">色のついた漢字の読みを、ひらがなで打とう</div><div class="word">' + wordAsKanji(it) + '</div>' +
+      '<input id="ans" class="inp big" lang="ja" autocomplete="off" autocapitalize="off" placeholder="よみ（ひらがな）"><div class="res" id="res"></div>' +
+      '<button class="btn" id="go">こたえる</button><button class="btn gray small" id="skip">わからない（答えを見る）</button></div>';
+    wire(function () { unit(u); });
+    var inp = $("ans"), done = false; setTimeout(function () { try { inp.focus(); } catch (e) {} }, 50);
+    function judge(gaveUp) {
+      if (done) return;
+      var a = hira(inp.value);
+      if (!gaveUp && !a) { $("res").className = "res ng"; $("res").textContent = "まだ打っていないよ"; return; }
+      done = true;
+      var ok = !gaveUp && (yomiOK(it).indexOf(a) >= 0 || a === it.y + tail(it));   // 「駆ける」なら「か」でも「かける」でも○
+      var got = after(ok, it); log.push({it: it, ok: ok, got: got, shown: !!got.length});
+      if (got.length) setTimeout(function () { showArrivals(got); }, 700);
+      $("res").className = "res " + (ok ? "ok" : "ng");
+      $("res").innerHTML = ok ? "⭕ せいかい！" : "読みは「<b>" + esc(it.y) + "</b>」（" + esc(it.w) + "）";
+      $("go").textContent = "つぎへ"; $("go").onclick = function () { readQ(u, set, i + 1, log); };
+      $("skip").classList.add("hide");
+    }
+    $("go").onclick = function () { done ? null : judge(false); };
+    $("skip").onclick = function () { judge(true); };
+    inp.onkeydown = function (e) { if (e.key === "Enter" && !e.isComposing) { if (done) $("go").click(); else judge(false); } };
+  }
+
+  /* ---------- いん石（読みを選ぶ） ---------- */
+  function readingChoices(it) {
+    var pool = {}; ITEMS.forEach(function (x) { if (x.u === it.u && x.y !== it.y) pool[x.y] = 1; });
+    var others = shuffle(Object.keys(pool));
+    if (others.length < 3) ITEMS.forEach(function (x) { if (x.y !== it.y && others.indexOf(x.y) < 0 && others.length < 3) others.push(x.y); });
+    return shuffle([it.y].concat(others.slice(0, 3)));
+  }
+  function meteor(u, set, i, log) {
+    if (i >= set.length) return result(u, log, function () { meteor(u, makeSet(u, SET_N), 0, []); });
+    var it = set[i], ch = readingChoices(it), over = false;
+    app.innerHTML = bar("☄️ いん石　" + (i + 1) + " / " + set.length, true) +
+      '<div class="sky" id="sky"><div class="met" id="met">☄️<div class="mw">' + wordAsKanji(it) + '</div></div><div class="ground">🏘🏠🏡🏠🏘</div></div>' +
+      '<div class="choices4">' + ch.map(function (c) { return '<button class="ch" data-c="' + esc(c) + '">' + esc(c) + '</button>'; }).join("") + '</div><div class="res" id="res"></div>';
+    wire(function () { over = true; unit(u); });
+    var y = 0, T0 = Date.now(), DUR = 9000;
+    function tick() {
+      if (over) return;
+      var p = (Date.now() - T0) / DUR; $("met").style.top = Math.min(78, p * 78) + "%";
+      if (p >= 1) return finish(false, true);
+      requestAnimationFrame(tick);
+    }
+    function finish(ok, crash) {
+      if (over) return; over = true;
+      var got = after(ok, it, true); log.push({it: it, ok: ok, got: got});
+      $("met").innerHTML = ok ? "💥" : "🔥";
+      $("res").className = "res " + (ok ? "ok" : "ng");
+      $("res").innerHTML = ok ? "⭕ こわした！" : (crash ? "落ちてきた！" : "ちがうよ。") + "読みは「<b>" + esc(it.y) + "</b>」（" + esc(it.w) + "）";
+      setTimeout(function () { if (document.getElementById("sky")) meteor(u, set, i + 1, log); }, ok ? 900 : 2200);
+    }
+    Array.prototype.forEach.call(document.querySelectorAll(".ch"), function (b) { b.onclick = function () { finish(b.getAttribute("data-c") === it.y, false); }; });
+    requestAnimationFrame(tick);
+  }
+
+  /* ---------- もぐらたたき（読みに合う漢字をたたく） ---------- */
+  function mole(u, set, i, log) {
+    if (i >= set.length) return result(u, log, function () { mole(u, makeSet(u, SET_N), 0, []); });
+    var it = set[i], over = false;
+    var ks = G1.units[u - 1].kanji.split("").filter(function (k) { return k !== it.k; });
+    var cand = shuffle([it.k].concat(shuffle(ks).slice(0, 5)));
+    app.innerHTML = bar("🐹 もぐらたたき　" + (i + 1) + " / " + set.length, true) +
+      '<div class="card center"><div class="ex">この読みの漢字のモグラをたたこう</div><div class="word">' + wordAsYomi(it) + '</div></div>' +
+      '<div class="holes">' + cand.map(function (k, j) { return '<button class="hole" data-k="' + esc(k) + '" id="h' + j + '"><span class="mol">' + esc(k) + '</span></button>'; }).join("") + '</div><div class="res" id="res"></div>';
+    wire(function () { over = true; unit(u); });
+    // モグラが順に顔を出す
+    var up = 0, timer = setInterval(function () {
+      if (over || !document.getElementById("h0")) return clearInterval(timer);
+      Array.prototype.forEach.call(document.querySelectorAll(".hole"), function (h) { h.classList.remove("up"); });
+      var pick = shuffle([0, 1, 2, 3, 4, 5]).slice(0, 3);
+      if (pick.indexOf(cand.indexOf(it.k)) < 0 && (up++ % 2)) pick[0] = cand.indexOf(it.k);
+      pick.forEach(function (j) { var h = $("h" + j); if (h) h.classList.add("up"); });
+    }, 1300);
+    Array.prototype.forEach.call(document.querySelectorAll(".hole"), function (b) {
+      b.onclick = function () {
+        if (over || !b.classList.contains("up")) return;
+        over = true; clearInterval(timer);
+        var ok = b.getAttribute("data-k") === it.k, got = after(ok, it, true); log.push({it: it, ok: ok, got: got});
+        b.classList.add(ok ? "hit" : "miss");
+        $("res").className = "res " + (ok ? "ok" : "ng");
+        $("res").innerHTML = ok ? "⭕ せいかい！「" + esc(it.w) + "」" : "ちがうよ。正しい字は「<b>" + esc(it.k) + "</b>」（" + esc(it.w) + "）";
+        setTimeout(function () { if (document.getElementById("h0")) mole(u, set, i + 1, log); }, ok ? 900 : 2200);
+      };
+    });
+  }
+
+  /* ---------- 旅のアルバム ---------- */
+  function album() {
+    var g = KT.grade() || 1, st = stops(g), t = trip(g), all = KT.isTester();
+    app.innerHTML = bar("🗾 旅のアルバム（" + esc(ROUTE[String(g)].title) + "）", true) + '<div class="alb">' +
+      st.map(function (s, i) { return (i <= t.arrived || all) ? '<button class="ac" data-i="' + i + '">' + imgTag(s, "athumb") + '<div>' + i + '. ' + esc(s.name) + '</div></button>' : '<div class="ac lockd"><div class="athumb noimg"><span class="ph">？</span></div><div>' + i + '. ？？？</div></div>'; }).join("") + '</div>';
+    wire();
+    Array.prototype.forEach.call(document.querySelectorAll(".ac[data-i]"), function (b) { b.onclick = function () { var s = st[+b.getAttribute("data-i")]; modal(imgTag(s) + stationInfo(s)); }; });
+  }
+
+  /* ---------- 書いた字の一覧（先生がその場で見る） ---------- */
+  function wall() {
+    var s = KT.get();
+    app.innerHTML = bar("🖼 書いた字の一覧", true) + '<div class="card"><p class="hint">字の形（とめ・はね・はらい）は、この一覧を国語の先生が見て確かめます。新しい順に60字まで残ります。</p><div class="wall">' +
+      (s.wall.length ? s.wall.map(function (x) { return '<div><img src="' + x.img + '" alt=""><div class="' + (x.ok ? "o" : "x") + '">' + (x.ok ? "⭕ " : "✖ ") + esc(x.k) + '</div><small class="hint">' + esc(x.d.slice(5).replace("-", "/")) + '</small></div>'; }).join("") : '<p>まだありません。「✍️ 書く」で書いた字がここに並びます。</p>') + '</div></div>';
+    wire();
+  }
+
+  /* ---------- 国語の先生に見せるQR（単語トラベルの成績QRとは別） ---------- */
+  function qrText() {
+    var s = KT.get(), u = [];
+    for (var n = 1; n <= 36; n++) { var x = s.units[n]; if (x && (x.o || x.x)) u.push(n + ":" + x.o + "-" + x.x); }
+    var m = 0; G1.units.forEach(function (un) { un.kanji.split("").forEach(function (k) { if (KT.mastered(k)) m++; }); });
+    // KT1|番号|名前|日付|正解|まちがい|覚えた字数|回ごとの正解-まちがい|最近まちがえた字
+    return ["KT1", KT.curNum(), s.name.replace(/\|/g, " "), KT.today(), s.ok, s.ng, m, u.join(","), s.miss.slice(0, 20).join("")].join("|");
+  }
+  function qrScreen() {
+    if (KT.isTester()) return modal('<p>先生の確認用番号では、QRは出しません。</p>');
+    var txt = qrText(), html = "";
+    try {
+      qrcode.stringToBytes = qrcode.stringToBytesFuncs["UTF-8"];
+      var q = qrcode(0, "M"); q.addData(txt, "Byte"); q.make();
+      html = q.createSvgTag({cellSize: 5, margin: 4, scalable: true});
+    } catch (e) { html = '<p class="err">QRを作れませんでした</p>'; }
+    var s = KT.get();
+    app.innerHTML = bar("📱 国語の先生に見せるQR", true) + '<div class="card center"><div class="who">' + esc(KT.curNum()) + '　' + esc(s.name) + '</div><div class="qrbox">' + html + '</div>' +
+      '<p class="hint">国語の先生のiPadで、この画面を読み取ってもらってね。<br>単語トラベルの成績QRとは別のQRです。</p><p>正解 ' + s.ok + '問　まちがい ' + s.ng + '問</p></div>';
+    wire();
+  }
+
+  /* ---------- 起動 ---------- */
+  function boot() {
+    if (isPhone && !isIPad) return phone();
+    var lc = KT.lifecycle();
+    if (lc === "farewell" || lc === "fresh") {
+      KT.clearAll();
+      if (lc === "farewell") {
+        app.innerHTML = '<div class="card center">' + imgTag(stops(3)[stops(3).length - 1]) + '<div class="h1">3年間おつかれさま！</div><p>漢字トラベルの記録は、これで消えました。</p><button class="btn" id="ok">OK</button></div>';
+        return ($("ok").onclick = function () { regScreen(); });
+      }
+    }
+    var s = KT.get();
+    var fx = /#fix=(\d{4})-(\d{4})$/.exec(location.hash);
+    if (fx) { history.replaceState(null, "", location.href.split("#")[0]); if (s) return fixScreen(fx[1], fx[2]); }
+    if (!s) return regScreen();
+    if (KT.needNumber()) return newGradeScreen();
+    opening();
+  }
+  // 先生の「番号を直すQR」から来たとき：今の番号が「まちがった番号」と同じなら、確認して直す（記録はそのまま）
+  function fixScreen(w, r) {
+    var s = KT.get(), g = KT.grade(), cur = KT.curNum(), chk = KT.checkNumber(r, g);
+    if (cur !== w || !chk.ok) {
+      app.innerHTML = '<div class="card center"><div class="h1">番号を直すQR</div><p>このiPadの番号（' + esc(cur || "なし") + '）は、QRの番号（' + esc(w) + '）とちがうので、直しませんでした。</p><button class="btn" id="ok">OK</button></div>';
+      return ($("ok").onclick = boot);
+    }
+    app.innerHTML = '<div class="card center"><div class="h1">番号を直します</div><p><b>' + esc(w) + '</b> → <b>' + esc(chk.label) + '（' + esc(r) + '）</b><br>' + esc(s.name) + 'さんの記録はそのままです。</p>' +
+      '<button class="btn" id="yes">直す</button><button class="btn gray" id="no">やめる</button></div>';
+    $("yes").onclick = function () { s.nums[g] = r; KT.save(); boot(); };
+    $("no").onclick = boot;
+  }
+  boot();
+})();

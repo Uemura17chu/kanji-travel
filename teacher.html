@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>漢字トラベル 先生用QR読み取り</title>
+<link rel="stylesheet" href="css/style.css?v=kt1">
+<link rel="stylesheet" href="css/kanji.css?v=kt1">
+<style>
+video{width:100%;max-width:520px;border-radius:14px;background:#000;display:block;margin:0 auto}
+table{width:100%;border-collapse:collapse;font-size:14px;background:#fff}
+th,td{border:1px solid #d6dfea;padding:4px 6px;text-align:left}
+th{background:var(--sky)}
+.flash{font-weight:900;color:var(--ok);text-align:center;min-height:24px}
+</style>
+</head>
+<body>
+<div class="bar"><div class="t">📷 漢字トラベル　国語の先生用QR読み取り</div></div>
+<div class="card">
+  <p class="hint">生徒のiPadの「国語の先生に見せるQR」の画面を、カメラにかざしてください。続けて何人でも読めます。同じ生徒の同じ日の記録は、新しいほうで上書きします。<br>単語トラベルの成績QRは、ここでは読みません。</p>
+  <video id="v" playsinline muted class="hide"></video>
+  <div class="flash" id="flash"></div>
+  <button class="btn" id="cam">カメラを使う</button>
+  <label class="btn gray" style="text-align:center">写真から読む<input type="file" id="file" accept="image/*" style="display:none"></label>
+</div>
+<div class="card">
+  <div class="row" style="justify-content:space-between;align-items:center"><b id="cnt">0人</b><span>
+    <button class="btn green small" style="width:auto;display:inline-block;padding:10px 16px" id="csv">CSVで保存</button>
+    <button class="btn gray small" style="width:auto;display:inline-block;padding:10px 16px" id="clr">一覧を消す</button></span></div>
+  <div style="overflow:auto"><table><thead><tr><th>番号</th><th>名前</th><th>日付</th><th>正解</th><th>まちがい</th><th>覚えた字</th><th>回ごと（正解-まちがい）</th><th>最近まちがえた字</th></tr></thead><tbody id="tb"></tbody></table></div>
+</div>
+<div class="card">
+  <b>🔧 番号を直すQR</b>
+  <p class="hint">生徒がまちがった出席番号で登録したときに使います。まちがった番号と正しい番号を入れてQRを作り、生徒のiPadのカメラで読み取らせてください。漢字トラベルが開き、確認のあと番号が直ります（記録はそのまま）。単語トラベルの番号は変わりません。</p>
+  <div class="row"><input id="fw" inputmode="numeric" maxlength="4" placeholder="まちがった番号（例 1415）" style="flex:1;font-size:18px;padding:10px">
+  <input id="fr" inputmode="numeric" maxlength="4" placeholder="正しい番号（例 1451）" style="flex:1;font-size:18px;padding:10px"></div>
+  <button class="btn" id="fixgo">QRを作る</button><div id="fixqr" class="center"></div>
+</div>
+<p class="hint center">QRの読み取り：jsQR（Apache License 2.0）／QRの作成：qrcode-generator（MIT）</p>
+<script src="js/vendor/jsqr.js?v=1"></script>
+<script src="js/vendor/qrcode.js?v=1"></script>
+<script>
+(function () {
+  var KEY = "kanjiTravelTeacher_v1", $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]; }); };
+  function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
+  var D = load();
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) {} }
+  // KT1|番号|名前|日付|正解|まちがい|覚えた字数|回ごと|最近まちがえた字
+  function parse(t) {
+    var a = String(t || "").split("|");
+    if (a[0] !== "KT1" || a.length < 9 || !/^\d{4}$/.test(a[1])) return null;
+    return {num: a[1], name: a[2], date: a[3], ok: +a[4], ng: +a[5], m: +a[6], units: a[7], miss: a[8]};
+  }
+  function add(t) {
+    var r = parse(t); if (!r) { $("flash").style.color = "var(--ng)"; $("flash").textContent = "漢字トラベルのQRではありません"; return false; }
+    D[r.num + "|" + r.date] = r; save(); draw();
+    $("flash").style.color = "var(--ok)"; $("flash").textContent = "✅ " + r.num + " " + r.name + " を読み取りました";
+    try { navigator.vibrate && navigator.vibrate(80); } catch (e) {}
+    return true;
+  }
+  function rows() { return Object.keys(D).sort().map(function (k) { return D[k]; }); }
+  function draw() {
+    var r = rows(); $("cnt").textContent = r.length + "件";
+    $("tb").innerHTML = r.map(function (x) { return "<tr><td>" + esc(x.num) + "</td><td>" + esc(x.name) + "</td><td>" + esc(x.date) + "</td><td>" + x.ok + "</td><td>" + x.ng + "</td><td>" + x.m + "</td><td>" + esc(x.units) + "</td><td>" + esc(x.miss) + "</td></tr>"; }).join("");
+  }
+  $("fixgo").onclick = function () {
+    var w = $("fw").value.trim(), r = $("fr").value.trim(), box = $("fixqr");
+    if (!/^\d{4}$/.test(w) || !/^\d{4}$/.test(r) || w === r || w[0] !== r[0]) { box.innerHTML = '<p class="res ng">4けたの番号を2つ入れてください（同じ学年どうし）</p>'; return; }
+    var url = location.href.replace(/teacher\.html.*$/, "index.html") + "#fix=" + w + "-" + r;
+    var q = qrcode(0, "M"); q.addData(url); q.make();
+    box.innerHTML = q.createImgTag(6, 8) + '<p class="hint">' + esc(w) + ' → ' + esc(r) + '</p>';
+  };
+  $("csv").onclick = function () {
+    var q = function (s) { return '"' + String(s).replace(/"/g, '""') + '"'; };
+    var lines = [["番号", "名前", "日付", "正解", "まちがい", "覚えた字", "回ごと（正解-まちがい）", "最近まちがえた字"].map(q).join(",")]
+      .concat(rows().map(function (x) { return [x.num, x.name, x.date, x.ok, x.ng, x.m, x.units, x.miss].map(q).join(","); }));
+    var blob = new Blob(["﻿" + lines.join("\r\n")], {type: "text/csv"});
+    var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "kanji_travel_" + new Date().toISOString().slice(0, 10) + ".csv"; a.click();
+  };
+  $("clr").onclick = function () { if (confirm("このiPadに読み取った一覧を消します。いいですか？")) { D = {}; save(); draw(); } };
+  var last = "", lastAt = 0, cv = document.createElement("canvas"), cx = cv.getContext("2d");
+  function scanFrame(src, w, h) {
+    cv.width = w; cv.height = h; cx.drawImage(src, 0, 0, w, h);
+    var img = cx.getImageData(0, 0, w, h), r = jsQR(img.data, w, h, {inversionAttempts: "dontInvert"});
+    return r ? r.data : null;
+  }
+  $("cam").onclick = function () {
+    var v = $("v");
+    navigator.mediaDevices.getUserMedia({video: {facingMode: "environment"}, audio: false}).then(function (st) {
+      v.srcObject = st; v.classList.remove("hide"); v.play(); $("cam").classList.add("hide");
+      (function loop() {
+        if (v.readyState >= 2) {
+          var w = Math.min(960, v.videoWidth), h = Math.round(v.videoHeight * w / v.videoWidth);
+          var t = scanFrame(v, w, h);
+          if (t && (t !== last || Date.now() - lastAt > 4000)) { last = t; lastAt = Date.now(); add(t); }
+        }
+        requestAnimationFrame(loop);
+      })();
+    }).catch(function () { $("flash").style.color = "var(--ng)"; $("flash").textContent = "カメラを使えませんでした。設定でカメラを許可するか、「写真から読む」を使ってください。"; });
+  };
+  $("file").onchange = function (e) {
+    var f = e.target.files[0]; if (!f) return;
+    var im = new Image(); im.onload = function () {
+      var w = Math.min(1600, im.width), h = Math.round(im.height * w / im.width), t = scanFrame(im, w, h);
+      if (!t || !add(t)) { if (!t) { $("flash").style.color = "var(--ng)"; $("flash").textContent = "QRが見つかりませんでした"; } }
+    }; im.src = URL.createObjectURL(f);
+  };
+  draw();
+})();
+</script>
+</body>
+</html>

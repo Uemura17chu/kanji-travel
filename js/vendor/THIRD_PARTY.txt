@@ -1,0 +1,5 @@
+漢字トラベルで使っている外部のプログラム
+・KanjiCanvas（手書き漢字の読み取り） https://github.com/asdfjkl/kanjicanvas  MIT License（KanjiCanvas_LICENSE.txt）
+・QR Code Generator for JavaScript（QRを作る） Copyright (c) 2009 Kazuhiko Arase  MIT License  https://github.com/kazuhikoarase/qrcode-generator
+・jsQR（QRを読み取る） https://github.com/cozmo/jsQR  Apache License 2.0
+（qrcode.js と jsqr.js は、単語トラベル（Tango-test）で使っているものと同じファイルです）
