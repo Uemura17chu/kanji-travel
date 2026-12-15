@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>葉の書き順・筆画データ見本</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:18px;background:#edf3fa;color:#14243c;font:16px system-ui,sans-serif}main{max-width:420px;margin:auto;background:white;padding:20px;border-radius:22px}h1{margin:0;font-size:1.45rem}p{margin:10px 0;color:#42526a}.board{margin-top:14px;width:100%;display:block;border:1px solid #a5b3c4;border-radius:14px}.row{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}button{font:inherit;min-height:44px;padding:8px 13px;border:1px solid #8596a9;border-radius:11px;background:#f4f8fd;color:#14243c}button:first-child{background:#174f8b;color:white;border-color:#174f8b}button:disabled{opacity:.5}#nums{display:flex;justify-content:space-between;gap:2px;list-style:none;padding:0;margin:10px 0}#nums li{font-size:11px;font-weight:700;text-align:center;width:21px;height:21px;line-height:21px;border-radius:100%;background:#e9eef5;color:#47566b}#nums li.done{background:var(--shade);color:white}#nums li.on{outline:2px solid var(--shade);outline-offset:1px}summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#3a4e66}.credit{font-size:12px}a{color:#174f8b}
+</style>
+<main><h1>「葉」の書き順</h1><p>GIFではなく、12本の線のデータをその場で描きます。</p>
+<svg class="board" viewBox="0 0 109 109" role="img" aria-label="葉の書き順のお手本">
+ <rect x="9" y="9" width="91" height="91" rx="1" fill="none" stroke="#bac8d9" stroke-width=".55" stroke-dasharray="1.8 1.5"/>
+ <path d="M54.5 9v91M9 54.5h91" fill="none" stroke="#e0e8f2" stroke-width=".5" stroke-dasharray="1.8 1.5"/>
+ <g id="ink" fill="none" stroke-width="3.15" stroke-linecap="round" stroke-linejoin="round"></g>
+</svg>
+<ol id="nums" aria-hidden="true"></ol>
+<p id="status" aria-live="polite">全12画。再生するか、一画ずつ進めます。</p>
+<div class="row"><button id="play">▶ 最初から再生</button><button id="pause" disabled>一時停止</button><button id="step">一画ずつ</button></div>
+<details><summary>筆画データをのぞく</summary><p>1行が1画で、上から書く順です。Mは線の始点、cは曲線を表す記号です。</p><pre id="sample"></pre></details>
+<p class="credit">筆画: <a href="https://github.com/KanjiVG/kanjivg/blob/master/kanji/08449.svg">KanjiVG（Ulrich Apel）</a>を色分け・アニメーション化。<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a></p></main>
+<script>
+const paths=["M22,22.52c2.62,0.48,5.49,0.42,8.12,0.19c12.52-1.09,36.01-3.56,49.76-4.08c3.04-0.11,6-0.12,9.12,0.4","M39.38,12.5c1.16,1.13,1.53,1.47,1.65,2.17c1.16,6.51,1.9,12.96,2.23,15.33","M69.19,10.75c0.43,1.2,0.54,2.48,0.14,3.7c-1.83,5.7-2.5,8-4.58,13.55","M13.66,43.22c3.72,0.53,7.37,0.26,10.61,0.02c14.48-1.06,46.23-3.85,62.24-4.6c3.18-0.15,6.12-0.26,9.59,0.23","M52.8,31.3c0.95,0.95,1.49,2.2,1.51,3.26c0.05,2.52,0.21,7.29,0.37,12.94c0.04,1.52,0.08,3.06,0.12,4.59","M73.49,29.75c0.64,1.12,0.95,2.37,0.77,3.76c-0.5,3.86-1,8.61-2.1,14.58","M55.3,50.75c3.11-0.27,10.67-0.95,15.33-1.31c1.83-0.14,3.2-0.23,3.69-0.23","M34.33,33.07c0.86,0.86,1.48,1.97,1.51,2.76c0.28,6.54,0.28,14.04,0.28,19.86c0,2.91,0.75,3.98,3.15,3.83c11.91-0.72,25.56-1.63,35.85-2.06c2.54-0.11,4.98-0.12,7.48,0.38","M23.75,73c3.25,0.75,6.03,0.59,9.25,0.27c11.43-1.15,31.42-2.5,45.25-3.29c2.9-0.17,5.19-0.04,8,0.53","M53.25,61.5c0.94,0.94,1.25,2.47,1.25,3.5c0,2.31,0,19.48-0.13,29.38c-0.03,2.42-0.07,4.4-0.12,5.62","M51.5,72.5c0,1.25-0.88,2.25-1.71,3.16c-7.15,7.98-20.6,17.83-33.04,22.09","M55.38,72c4.21,2.92,19.04,14.22,26.22,19.23c2.4,1.68,4.28,2.9,7.16,3.65"];
+const colors=['#c0273d','#205fba','#b67500','#168249','#d73786'];
+const $=id=>document.getElementById(id), nums=$('nums'), status=$('status');
+const strokes=paths.map((d,i)=>{const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',d);p.setAttribute('pathLength','1');p.setAttribute('stroke',colors[i%5]);p.style.strokeDasharray='1 1';p.style.strokeDashoffset='1';p.style.visibility='hidden';$('ink').append(p);const li=document.createElement('li');li.textContent=i+1;li.style.setProperty('--shade',colors[i%5]);nums.append(li);return p});
+$('sample').textContent=paths.map((p,i)=>(i+1)+'  '+p).join('\n');
+const span=520, gap=125, n=strokes.length;let elapsed=0,last=null,frame=0,running=false,shown=-1;
+function render(t){const count=Math.min(n,Math.floor(t/(span+gap)));const ratio=Math.min(1,(t%(span+gap))/span);
+strokes.forEach((p,i)=>{const q=i<count?1:i===count?ratio:0;p.style.visibility=q>0?'visible':'hidden';p.style.strokeDashoffset=String(1-q);const dot=nums.children[i];dot.classList.toggle('done',q>0);dot.classList.toggle('on',i===count&&q>0&&running)});
+if(count!==shown){shown=count;status.textContent=count===n?'12画、できあがり。':running?(count+1)+'画目 / 12':count?count+'画まで表示 / 12':'全12画。再生するか、一画ずつ進めます。';}}
+function setRun(v){running=v;$('pause').disabled=!v&&(elapsed===0||elapsed>=n*(span+gap));$('pause').textContent=v?'一時停止':'再開'}
+function tick(now){if(!running)return;if(last!==null)elapsed+=now-last;last=now;if(elapsed>=n*(span+gap)){elapsed=n*(span+gap);setRun(false);render(elapsed);return}render(elapsed);frame=requestAnimationFrame(tick)}
+function start(){last=null;shown=-1;setRun(true);frame=requestAnimationFrame(tick)}
+$('play').onclick=()=>{cancelAnimationFrame(frame);elapsed=0;start();render(0)};
+$('pause').onclick=()=>{if(running){cancelAnimationFrame(frame);setRun(false);status.textContent='一時停止中';}else start()};
+$('step').onclick=()=>{cancelAnimationFrame(frame);elapsed=(Math.floor(elapsed/(span+gap))%n+1)*(span+gap);setRun(false);shown=-1;render(elapsed)};
+render(0);
+</script></html>
