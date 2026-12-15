@@ -11,8 +11,8 @@
  <g id="ink" fill="none" stroke-width="3.15" stroke-linecap="round" stroke-linejoin="round"></g>
 </svg>
 <ol id="nums" aria-hidden="true"></ol>
-<p id="status" aria-live="polite">全12画。再生するか、一画ずつ進めます。</p>
-<div class="row"><button id="play">▶ 最初から再生</button><button id="pause" disabled>一時停止</button><button id="step">一画ずつ</button></div>
+<p id="status" aria-live="polite">全12画。開くと自動で繰り返します。</p>
+
 <details><summary>筆画データをのぞく</summary><p>1行が1画で、上から書く順です。Mは線の始点、cは曲線を表す記号です。</p><pre id="sample"></pre></details>
 <p class="credit">筆画: <a href="https://github.com/KanjiVG/kanjivg/blob/master/kanji/08449.svg">KanjiVG（Ulrich Apel）</a>を色分け・アニメーション化。<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a></p></main>
 <script>
@@ -21,15 +21,19 @@ const colors=['#c0273d','#205fba','#b67500','#168249','#d73786'];
 const $=id=>document.getElementById(id), nums=$('nums'), status=$('status');
 const strokes=paths.map((d,i)=>{const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',d);p.setAttribute('pathLength','1');p.setAttribute('stroke',colors[i%5]);p.style.strokeDasharray='1 1';p.style.strokeDashoffset='1';p.style.visibility='hidden';$('ink').append(p);const li=document.createElement('li');li.textContent=i+1;li.style.setProperty('--shade',colors[i%5]);nums.append(li);return p});
 $('sample').textContent=paths.map((p,i)=>(i+1)+'  '+p).join('\n');
-const span=520, gap=125, n=strokes.length;let elapsed=0,last=null,frame=0,running=false,shown=-1;
-function render(t){const count=Math.min(n,Math.floor(t/(span+gap)));const ratio=Math.min(1,(t%(span+gap))/span);
-strokes.forEach((p,i)=>{const q=i<count?1:i===count?ratio:0;p.style.visibility=q>0?'visible':'hidden';p.style.strokeDashoffset=String(1-q);const dot=nums.children[i];dot.classList.toggle('done',q>0);dot.classList.toggle('on',i===count&&q>0&&running)});
-if(count!==shown){shown=count;status.textContent=count===n?'12画、できあがり。':running?(count+1)+'画目 / 12':count?count+'画まで表示 / 12':'全12画。再生するか、一画ずつ進めます。';}}
-function setRun(v){running=v;$('pause').disabled=!v&&(elapsed===0||elapsed>=n*(span+gap));$('pause').textContent=v?'一時停止':'再開'}
-function tick(now){if(!running)return;if(last!==null)elapsed+=now-last;last=now;if(elapsed>=n*(span+gap)){elapsed=n*(span+gap);setRun(false);render(elapsed);return}render(elapsed);frame=requestAnimationFrame(tick)}
-function start(){last=null;shown=-1;setRun(true);frame=requestAnimationFrame(tick)}
-$('play').onclick=()=>{cancelAnimationFrame(frame);elapsed=0;start();render(0)};
-$('pause').onclick=()=>{if(running){cancelAnimationFrame(frame);setRun(false);status.textContent='一時停止中';}else start()};
-$('step').onclick=()=>{cancelAnimationFrame(frame);elapsed=(Math.floor(elapsed/(span+gap))%n+1)*(span+gap);setRun(false);shown=-1;render(elapsed)};
-render(0);
+const span=485,gap=100,n=strokes.length,period=n*(span+gap)+1450;
+let start=null,shown=-1;
+function tick(now){
+  if(start===null) start=now;
+  const t=(now-start)%period;
+  const count=Math.min(n,Math.floor(t/(span+gap))),ratio=Math.min(1,(t%(span+gap))/span);
+  if(count!==shown){shown=count;status.textContent=count===n?'12画、できあがり。':(count+1)+'画目 / 12';}
+  strokes.forEach((p,i)=>{
+    const q=i<count?1:i===count?ratio:0;
+    p.style.visibility=q>0?'visible':'hidden';p.style.strokeDashoffset=String(1-q);
+    const dot=nums.children[i];dot.classList.toggle('done',q>0);dot.classList.toggle('on',i===count&&q>0);
+  });
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
 </script></html>
