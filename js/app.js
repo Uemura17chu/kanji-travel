@@ -80,9 +80,12 @@
   }
 
   /* ---------- 画面の部品 ---------- */
+  // 単語トラベル（同じサイト）へのリンク。どの画面からも、単語トラベルに戻れるようにする
+  var TANGO_URL = "https://uemura17chu.github.io/Tango-test/tango_travel/";
+  var toTango = '<a class="chip tango" href="' + TANGO_URL + '">← 単語トラベルへ戻る</a>';
   function bar(t, back) {
     var s = KT.get();
-    return '<div class="bar">' + (back ? '<button class="back" id="bk">← もどる</button>' : '') + '<div class="t">' + t + '</div>' +
+    return '<div class="bar">' + (back ? '<button class="back" id="bk">← もどる</button>' : '') + '<div class="t">' + t + '</div>' + toTango +
       (s ? '<button class="chip coin" id="coin" title="コイン">🪙 ' + s.coins + '</button>' : '') + '</div>';
   }
   function wire(back) {
@@ -106,7 +109,7 @@
 
   /* ---------- 登録 ---------- */
   function regScreen(msg) {
-    app.innerHTML = '<div class="logoK">✍️ 漢字トラベル</div><div class="card"><div class="h1">はじめに</div>' +
+    app.innerHTML = '<div class="bar"><div class="t"></div>' + toTango + '</div><div class="logoK">✍️ 漢字トラベル</div><div class="card"><div class="h1">はじめに</div>' +
       '<p>4けたの番号と名前を入れてね。<br><small class="hint">例：1年4組15番 → <b>1415</b></small></p>' +
       '<input id="num" class="inp" inputmode="numeric" maxlength="4" placeholder="4けたの番号" autocomplete="off">' +
       '<input id="nm" class="inp" placeholder="名前" autocomplete="off">' +
@@ -180,7 +183,8 @@
     if (g >= 3) h += '<div class="sec">3年の漢字</div><div class="card hint">準備中です。</div>';
     h += '<div class="sec">そのほか</div><div class="homegrid2">' +
       '<button class="btn gray" id="album">🗾 旅のアルバム</button><button class="btn gray" id="wall">🖼 書いた字の一覧</button>' +
-      '<button class="btn gray" id="qr">📱 国語の先生に見せるQR</button><button class="btn gray" id="kyu">🏅 級別漢字チャレンジ</button></div>' +
+      '<button class="btn gray" id="qr">📱 国語の先生に見せるQR</button><button class="btn gray" id="kyu">🏅 級別漢字チャレンジ</button>' +
+      '<a class="btn gray linkbtn" href="' + TANGO_URL + '">✈️ 単語トラベル</a></div>' +
       '<p class="hint center src">読みは文化庁「常用漢字表」と文部科学省「音訓の小・中・高等学校段階別割り振り表」によります。<br>手書きの読み取り：<a href="https://github.com/asdfjkl/kanjicanvas" target="_blank" rel="noopener">KanjiCanvas</a>（MIT License）</p>';
     app.innerHTML = h; wire();
     $("info").onclick = function () { modal(imgTag(cur) + stationInfo(cur)); };

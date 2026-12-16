@@ -99,3 +99,5 @@ a.btn{text-align:center;text-decoration:none;box-sizing:border-box}
 .slots span.o{border-color:#22a06b;color:#22a06b}.slots span.x{border-color:#e0405a;color:#e0405a}
 .kyulist{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .unit.kyu b{font-size:22px}
+.chip.tango{background:#ffd23f;color:#5a3d00;text-decoration:none;white-space:nowrap}
+.homegrid2 a.linkbtn{display:block;box-sizing:border-box;text-decoration:none;text-align:center}
