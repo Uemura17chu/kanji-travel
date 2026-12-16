@@ -119,3 +119,10 @@ a.btn{text-align:center;text-decoration:none;box-sizing:border-box}
 .tpview.tall img{height:auto;max-height:none}
 .tpview .ph{display:none}
 .tpview.tall.noimg{aspect-ratio:2/3}
+/* 漫画のセリフ（12/17）：絵の上に重ねる。位置・大きさは絵の幅に合わせて伸び縮み */
+.tpview.tall{container-type:inline-size}
+.mbubs{position:absolute;inset:0;pointer-events:none}
+.mbub{position:absolute;box-sizing:border-box;font-size:3.1cqw;line-height:1.3;font-weight:700;color:#1d2433;padding:.45em .7em;word-break:normal;overflow-wrap:anywhere}
+.mbub.say{background:#fff;border:.35cqw solid #1d2433;border-radius:1.6em;box-shadow:0 .4cqw 0 rgba(0,0,0,.25)}
+.mbub.nar{background:#fff6c7;border:.3cqw solid #1d2433;border-radius:.3em;font-weight:600}
+.noimg .mbubs{display:none}

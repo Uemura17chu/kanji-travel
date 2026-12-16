@@ -245,6 +245,13 @@
   }
 
 
+  /* 漫画のセリフ：絵の上に重ねる（js/manga-g1-bubbles.js。位置は絵に対する％なので、iPadでもスマホでもずれない） */
+  function bubblesHTML(n) {
+    var L = (window.KT_BUB_G1 || {})[n]; if (!L || !L.length) return "";
+    return '<div class="mbubs">' + L.map(function (b) {
+      return '<div class="mbub ' + (b[4] === "n" ? "nar" : "say") + '" style="left:' + b[0] + '%;top:' + b[1] + '%;width:' + b[2] + '%">' + esc(b[3]) + '</div>';
+    }).join("") + '</div>';
+  }
   /* ---------- 先生確認用：画像と漫画を閲覧するだけ ---------- */
   // 先生確認用は、どの端末でも使える（12/17 上村先生）。
   // ・iPad・パソコン：確認用番号（1899・2899・3899）で入ったときだけ、ホームのいちばん下に「先生確認用」。生徒には出ない。
@@ -303,7 +310,7 @@
     var x = cards[i], e = x.episode;
     app.innerHTML = bar((i + 1) + " / " + n + "　" + esc(x.label), true) +
       '<div class="tpnav"><button class="btn gray small" id="tpPrev">← 前</button><button class="btn gray small" id="tpNext">次 →</button></div>' +
-      tpImg(x, comics ? "tpview tall" : "tpview", false) +
+      (comics ? tpImg(x, "tpview tall", false).replace(/<\/div>$/, bubblesHTML(e.n) + "</div>") : tpImg(x, "tpview", false)) +
       '<div class="card">' + (e
         ? '<div class="h1">' + esc(x.label) + '</div><p>' + esc(e.text) + '</p><p>書く字：<b>' + esc(e.k) + '</b>（' + esc(e.where) + '）</p>' +
           (e.hist ? '<p class="hint">歴史メモ：' + esc(e.hist) + '</p>' : '')
@@ -428,10 +435,10 @@
     var ov = document.createElement("div"); ov.className = "manga";
     var num = ("0" + e.n).slice(-2);
     ov.innerHTML = '<div class="mtop"><span class="mno">第' + e.n + '話　' + esc(e.place) + '</span><button class="mstop" id="mstop">途中でやめる</button></div>' +
-      '<div class="mttl">' + esc(e.title) + '</div>' +
-      '<div class="mimg" id="mimg"><img id="mpic" src="manga/g1/g1_m' + num + '.webp?v=kt-art-1216" alt=""><div class="mph">🎨 漫画の絵は準備中</div></div>' +
+      '<div class="mttl">' + mask(e.title) + '</div>' +
+      '<div class="mimg" id="mimg"><img id="mpic" src="manga/g1/g1_m' + num + '.webp?v=kt-art-1216" alt="">' + bubblesHTML(e.n) + '<div class="mph">🎨 漫画の絵は準備中</div></div>' +
       '<div class="mtxt">' + mask(e.text.replace(/生徒が/g, "きみが")) + '</div>' +
-      '<div class="mwrite"><div class="ex">' + esc(e.where) + 'に、色のついた読みの字を書こう</div><div class="word">' + wordAsYomi(it) + '</div>' +
+      '<div class="mwrite"><div class="ex">' + mask(e.where) + 'に、色のついた読みの字を書こう</div><div class="word">' + wordAsYomi(it) + '</div>' +
       (find ? '<div class="mfind">この中に、書く字があるよ。見つけて、自分で書こう<div>' + choices(e).map(function (k) { return '<span>' + esc(k) + '</span>'; }).join("") + '</div></div>' : '') +
       '<div id="mpadHere"></div><div class="res" id="mres"></div>' +
       '<div class="row" style="justify-content:center"><button class="btn gray small" style="width:auto;padding:11px 22px" id="mundo">↩ 1画もどす</button>' +
