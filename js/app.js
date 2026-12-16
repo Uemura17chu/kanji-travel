@@ -357,7 +357,7 @@
     var cv = document.createElement("canvas"); cv.id = "mkc";
     var pic = ov.querySelector("#mpic"), box = ov.querySelector("#mimg"), placed = false;
     function place(onPic) {
-      if (placed) return; placed = true;
+      if (placed || !ov.isConnected) return; placed = true;
       if (onPic) {
         var P = e.pad || {x: 0.5, y: 0.76, s: 0.46};   // 絵の幅に対する割合（中心x・中心y・一辺）
         pad.classList.add("onpic"); pad.style.left = (P.x - P.s / 2) * 100 + "%"; pad.style.width = P.s * 100 + "%";
@@ -366,10 +366,11 @@
       } else { box.classList.add("noimg"); ov.querySelector("#mpadHere").appendChild(pad); }
       pad.appendChild(cv);
       var w = Math.round(pad.getBoundingClientRect().width) || 300; cv.width = w; cv.height = w;
-      KanjiCanvas.init("mkc");
+      KanjiCanvas.init("mkc"); onStrokeEnd("mkc", autoChk);
       pad.querySelector(".ghost").style.fontSize = Math.round(w * 0.78) + "px";
       if (onPic) setTimeout(function () { pad.scrollIntoView({block: "center"}); }, 900);   // まず絵を見せてから、書くところへ
     }
+    function autoChk() { if (!finished && placed && kanjiAutoOK("mkc", e.k)) go.onclick(); }
     if (pic.complete && pic.naturalWidth) place(true); else { pic.onload = function () { place(true); }; pic.onerror = function () { pic.style.display = "none"; place(false); }; }
     function clear() { if (placed) KanjiCanvas.erase("mkc"); }
     ov.querySelector("#mundo").onclick = function () { if (placed) KanjiCanvas.deleteLast("mkc"); };
@@ -405,6 +406,42 @@
     };
   }
   function showArrivals(got, after) { if (!got || !got.length) return after && after(); mangaQueue(got, function () { arrive(got, 0, after); }); }
+
+  /* ---------- 書き終わったら自動で○（12/16 上村先生：いちいち「こたえる」を押さなくていいように） ----------
+     1画書くたびに読み取り、正しい字になったら、その場で○にする。まちがいは自動では×にしない（書いている途中かもしれないので）。 */
+  var REFN = null;
+  function refN(k, n) {
+    if (!REFN) {
+      REFN = Object.create(null);
+      (KanjiCanvas.refPatterns || []).forEach(function (r) {
+        if (!REFN[r[0]]) REFN[r[0]] = Object.create(null);
+        REFN[r[0]][r[1]] = true;
+      });
+    }
+    return !!(REFN[k] && REFN[k][n]);
+  }
+  function strokesOf(id) { return (KanjiCanvas["recordedPattern_" + id] || []).filter(function (s) { return s && s.length; }).length; }
+  function kanjiAutoOK(id, k) {
+    var n = strokesOf(id);
+    if (!n || !refN(k, n)) return false;  // 手本と同じ画数のときだけ。手本がない字は手動でこたえられる
+    var c = String(KanjiCanvas.recognize(id) || "").trim().split(/\s+/);
+    return c[0] === k;
+  }
+  function onStrokeEnd(id, fn) {
+    var cv = document.getElementById(id); if (!cv) return;
+    var t = null;
+    function cancel() { clearTimeout(t); t = null; }
+    function go() {
+      cancel();
+      t = setTimeout(function () {
+        t = null;
+        if (cv.isConnected && document.getElementById(id) === cv) fn();
+      }, 60);
+    }
+    cv.addEventListener("mousedown", cancel); cv.addEventListener("touchstart", cancel);
+    cv.addEventListener("touchcancel", cancel);
+    cv.addEventListener("mouseup", go); cv.addEventListener("touchend", go);
+  }
 
   /* ---------- 読む（手書き）：読みを、ひらがなで1字ずつ指で書く ---------- */
   var SMALL = {"ぁ": "あ", "ぃ": "い", "ぅ": "う", "ぇ": "え", "ぉ": "お", "っ": "つ", "ゃ": "や", "ゅ": "ゆ", "ょ": "よ", "ゎ": "わ"};
@@ -444,7 +481,7 @@
     app.innerHTML = bar("✍️ 読む（手書き）　" + (i + 1) + " / " + set.length, true) +
       '<div class="card"><div class="ex">色のついた漢字の読みを、ひらがなで1字ずつ書こう</div><div class="word">' + wordAsKanji(it) + '</div>' +
       '<div class="slots" id="slots">' + ys.map(function (c, j) { return '<span id="sl' + j + '"' + (j ? '' : ' class="now"') + '></span>'; }).join("") + '</div>' +
-      '<div class="hint" style="text-align:center">小さい「っ・ゃ・ゅ・ょ」も、ふつうの大きさで書いてOK</div>' +
+      '<div class="hint" style="text-align:center">小さい「っ・ゃ・ゅ・ょ」も、ふつうの大きさで書いてOK。正しく書けたら、自動で次の字へ進むよ</div>' +
       '<div class="pad" id="pad"></div><div class="res" id="res"></div>' +
       '<div class="row" style="justify-content:center"><button class="btn gray small" style="width:auto;padding:11px 22px" id="undo">↩ 1画もどす</button>' +
       '<button class="btn gray small" style="width:auto;padding:11px 22px" id="clr">🧽 ぜんぶ消す</button></div>' +
@@ -480,6 +517,12 @@
       if (pos === ys.length - 1) $("go").textContent = "この字でOK → こたえる";
     };
     $("skip").onclick = function () { finish(true); };
+    onStrokeEnd("kc", function () {   // ひらがな：手本と同じ画数で、いちばん近い字が正しい字なら、自動で次の字へ
+      if (done) return;
+      var want = big(ys[pos]), H = window.KT_HIRA_STROKES || {};
+      if (!H[want] || strokesOf("kc") !== H[want].length) return;
+      if (hiraRank("kc")[0] === want) $("go").onclick();
+    });
   }
 
   /* ---------- 書く（指で書く） ---------- */
@@ -488,10 +531,10 @@
     var it = set[i];
     app.innerHTML = bar("✍️ 書く　" + (i + 1) + " / " + set.length, true) +
       '<div class="card"><div class="ex">色のついた読みを、漢字で書こう</div><div class="word">' + wordAsYomi(it) + '</div>' + sentenceHTML(it) +
-      '<div class="pad" id="pad"></div><div class="cand" id="cand"></div><div class="res" id="res"></div>' +
+      '<div class="pad" id="pad"></div><div class="hint center">正しく書けたら、自動で⭕になるよ</div><div class="cand" id="cand"></div><div class="res" id="res"></div>' +
       '<div class="row" style="justify-content:center"><button class="btn gray small" style="width:auto;padding:11px 22px" id="undo">↩ 1画もどす</button>' +
       '<button class="btn gray small" style="width:auto;padding:11px 22px" id="clr">🧽 ぜんぶ消す</button></div>' +
-      '<button class="btn" id="go">こたえる</button><button class="btn gray small" id="skip">わからない（答えを見る）</button></div>';
+      '<button class="btn" id="go">書けたけど⭕にならないとき → こたえる</button><button class="btn gray small" id="skip">わからない（答えを見る）</button></div>';
     wire(function () { unit(u); });
     var pad = $("pad"), w = Math.round(pad.getBoundingClientRect().width) || 300;
     pad.innerHTML = '<canvas id="kc" width="' + w + '" height="' + w + '"></canvas>';
@@ -518,6 +561,7 @@
     }
     $("go").onclick = function () { judge(false); };
     $("skip").onclick = function () { judge(true); };
+    onStrokeEnd("kc", function () { if (!done && kanjiAutoOK("kc", it.k)) judge(false); });
   }
   function small(cv) {   // 書いた字を小さな画像にする（書いた字の一覧用）
     try { var c = document.createElement("canvas"); c.width = c.height = 96; var x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 96, 96); x.drawImage(cv, 0, 0, 96, 96); return c.toDataURL("image/png"); } catch (e) { return ""; }
