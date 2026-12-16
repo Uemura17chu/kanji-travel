@@ -18,7 +18,21 @@
   var KYU = window.KT_KYU || {levels: [], items: []};   // 級別漢字チャレンジ（回の番号はマイナス：10級=-10 … 準2級=-21、2級=-2）
   KYU.items.forEach(function (a) { ITEMS.push({u: a[0], k: a[1], w: a[2], i: a[3], y: a[4], on: !!a[5]}); });
   function kyuLevel(u) { return KYU.levels.filter(function (l) { return l.u === u; })[0]; }
-  function unitName(u) { return u < 0 ? (kyuLevel(u) || {}).name + "の漢字" : "第" + u + "回"; }
+  // この本のカテゴリー別（回の番号：本の章=1001〜1029、追加された常用漢字=1101〜1114）
+  var BOOK = window.KT_BOOK || [], BOOKL = [];
+  (function () {
+    var first = {};   // 字ごとに、問題のもと（1年の字は1年の問題、それ以外は常用漢字表の例）
+    ITEMS.forEach(function (x) { if (x.u > 0 && x.u < 1000) (first[x.k] = first[x.k] || []).push(x); });
+    ITEMS.forEach(function (x) { if (x.u < 0 && !first[x.k]) (first[x.k] = first[x.k] || []).push(x); });
+    BOOK.forEach(function (sec) { sec.lessons.forEach(function (L) {
+      L.sec = sec.name; BOOKL.push(L);
+      L.kanji.split("").forEach(function (k) { (first[k] || []).forEach(function (x) { ITEMS.push({u: L.u, k: x.k, w: x.w, i: x.i, y: x.y, on: x.on}); }); });
+    }); });
+  })();
+  function bookLesson(u) { return BOOKL.filter(function (L) { return L.u === u; })[0]; }
+  function unitName(u) { if (u < 0) return (kyuLevel(u) || {}).name + "の漢字"; if (u >= 1000) { var L = bookLesson(u); return L ? L.label : ""; } return "第" + u + "回"; }
+  // 出題の分け方：1年は「教科書の単元別」から始めて、ボタンで「この本のカテゴリー別」に変えられる。2・3年は最初から本のカテゴリー別
+  function viewMode() { var g = KT.grade() || 1, s = KT.get(); if (g >= 2) return "book"; return (s && s.view === "book") ? "book" : "text"; }
   function unitItems(u) { return ITEMS.filter(function (x) { return x.u === u; }); }
   function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
   // 語の後ろの送りがな（例：駆ける → ける）
@@ -45,6 +59,13 @@
   function hira(s) { return String(s || "").replace(/[ァ-ヶ]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0x60); }).replace(/\s/g, ""); }
   // 表示：漢字の部分を読みにした語（書く問題）／漢字の部分を目立たせた語（読む問題）
   function wordAsYomi(it) { return esc(it.w.slice(0, it.i)) + '<span class="tgt">' + esc(it.y) + '</span>' + esc(it.w.slice(it.i + 1)); }
+  // 書く問題の例文（ことばの、書かせる字のところを ひらがな・太字・下線 にする）。例文は js/sent-g1.js（ことば → 例文）
+  var SENT = window.KT_SENT || {};
+  function sentenceHTML(it) {
+    var s = SENT[it.w]; if (!s) return "";
+    var p = s.indexOf(it.w); if (p < 0) return "";
+    return '<div class="exs">' + esc(s.slice(0, p)) + esc(it.w.slice(0, it.i)) + '<b class="exq">' + esc(it.y) + '</b>' + esc(it.w.slice(it.i + 1)) + esc(s.slice(p + it.w.length)) + '</div>';
+  }
   function wordAsKanji(it) { return esc(it.w.slice(0, it.i)) + '<span class="tgt">' + esc(it.k) + '</span>' + esc(it.w.slice(it.i + 1)); }
 
   /* ---------- 旅 ---------- */
@@ -80,8 +101,8 @@
   }
 
   /* ---------- 画面の部品 ---------- */
-  // 単語トラベル（同じサイト）へのリンク。どの画面からも、単語トラベルに戻れるようにする
-  var TANGO_URL = "https://uemura17chu.github.io/Tango-test/tango_travel/";
+  // 単語トラベル・英文法トラベル（同じサイト）へのリンク。どの画面からも、単語トラベルに戻れるようにする
+  var TANGO_URL = "https://uemura17chu.github.io/Tango-test/tango_travel/", GRAM_URL = TANGO_URL + "grammar/index.html";
   var toTango = '<a class="chip tango" href="' + TANGO_URL + '">← 単語トラベルへ戻る</a>';
   function bar(t, back) {
     var s = KT.get();
@@ -149,12 +170,14 @@
 
   /* ---------- ホーム ---------- */
   function recommend() {
-    for (var u = 1; u <= 36; u++) {
-      var ks = G1.units[u - 1].kanji.split(""), m = ks.filter(KT.mastered).length;
-      if (m < ks.length * 0.8) return u;
+    var list = viewMode() === "book" ? BOOKL.map(function (L) { return {u: L.u, k: L.kanji}; }) : G1.units.map(function (un) { return {u: un.n, k: un.kanji}; });
+    for (var i = 0; i < list.length; i++) {
+      var ks = list[i].k.split(""), m = ks.filter(KT.mastered).length;
+      if (m < ks.length * 0.8) return list[i].u;
     }
-    return 1;
+    return list[0].u;
   }
+  function unitTitle(u) { if (u >= 1000) { var L = bookLesson(u); return L ? L.title : ""; } return G1.units[u - 1].title; }
   function home() {
     var s = KT.get(), g = KT.grade() || 1, st = stops(g), t = trip(g), m = marks(g);
     var cur = st[t.arrived], nxt = st[t.arrived + 1];
@@ -166,25 +189,37 @@
       '<div class="hint">歩いた距離 ' + t.km + 'km　正解 ' + s.ok + '問</div><button class="btn gray small" id="info">この宿場のこと</button></div>';
     var mp = (g === 1 && s.manga && s.manga["1"]) ? s.manga["1"].pend.length : 0;
     if (mp) h += '<button class="btn" id="mpend" style="background:#e0405a">📖 漫画のつづきを読む（' + mp + '話）</button>';
-    h += '<button class="btn gold" id="rec">⭐ おすすめ：第' + rec + '回 ' + esc(G1.units[rec - 1].title) + '</button>';
+    h += '<button class="btn gold" id="rec">⭐ おすすめ：' + esc(unitName(rec)) + ' ' + esc(unitTitle(rec)) + '</button>';
     var vac = KT.vacation();
     if (vac) h += missionCard(vac);
     var lc = KT.lifecycle();
     if (lc === "final" && g === 3) h += '<div class="card"><b>🎓 卒業の準備</b><p class="hint">3月1日に記録は消えます。先生にQRを見せ終わったら、自分で消すこともできます。</p><button class="btn gray small" id="wipe">記録を消す</button></div>';
-    // 学年ごとの漢字（2年は1年と2年、3年は全学年）
-    h += '<div class="sec">1年の漢字（36回・420字）</div>';
-    var prevBig = "";
-    G1.units.forEach(function (un) {
-      if (un.big !== prevBig) { h += '<div class="bigu">' + esc(un.big) + '</div>'; prevBig = un.big; }
-      var ks = un.kanji.split(""), mm = ks.filter(KT.mastered).length;
-      h += '<button class="unit' + (un.n === rec ? ' rec' : '') + '" data-u="' + un.n + '"><span class="un">第' + un.n + '回</span><span class="ut">' + esc(un.title) + '</span><span class="uk">' + esc(un.kanji) + '</span><span class="um">' + mm + '/' + ks.length + '</span></button>';
-    });
-    if (g >= 2) h += '<div class="sec">2年の漢字</div><div class="card hint">準備中です。</div>';
-    if (g >= 3) h += '<div class="sec">3年の漢字</div><div class="card hint">準備中です。</div>';
+    var vm = viewMode();
+    function ubtn(u, lab, title, kanji) {
+      var ks = kanji.split(""), mm = ks.filter(KT.mastered).length;
+      return '<button class="unit' + (u === rec ? ' rec' : '') + '" data-u="' + u + '"><span class="un">' + esc(lab) + '</span><span class="ut">' + esc(title) + '</span><span class="um">' + mm + '/' + ks.length + '</span></button>';
+    }
+    if (g === 1) h += '<div class="viewsw"><button class="' + (vm === "text" ? "on" : "") + '" id="vText">📘 教科書の単元別</button><button class="' + (vm === "book" ? "on" : "") + '" id="vBook">📗 本のカテゴリー別</button></div>';
+    if (vm === "text") {
+      // 教科書の単元別（1年だけ）
+      h += '<div class="sec">1年の漢字（教科書の単元別・36回・420字）</div>';
+      var prevBig = "";
+      G1.units.forEach(function (un) {
+        if (un.big !== prevBig) { h += '<div class="bigu">' + esc(un.big) + '</div>'; prevBig = un.big; }
+        h += ubtn(un.n, "第" + un.n + "回", un.title, un.kanji);
+      });
+    } else {
+      // この本のカテゴリー別
+      BOOK.forEach(function (sec) {
+        var n = 0; sec.lessons.forEach(function (L) { n += L.kanji.length; });
+        h += '<div class="sec">' + esc(sec.name) + '（' + n + '字）</div>';
+        sec.lessons.forEach(function (L) { h += ubtn(L.u, L.label, L.title, L.kanji); });
+      });
+    }
     h += '<div class="sec">そのほか</div><div class="homegrid2">' +
       '<button class="btn gray" id="album">🗾 旅のアルバム</button><button class="btn gray" id="wall">🖼 書いた字の一覧</button>' +
       '<button class="btn gray" id="qr">📱 国語の先生に見せるQR</button><button class="btn gray" id="kyu">🏅 級別漢字チャレンジ</button>' +
-      '<a class="btn gray linkbtn" href="' + TANGO_URL + '">✈️ 単語トラベル</a></div>' +
+      '<a class="btn gray linkbtn" href="' + GRAM_URL + '">📘 英文法トラベル</a><a class="btn gray linkbtn" href="' + TANGO_URL + '">✈️ 単語トラベル</a></div>' +
       '<p class="hint center src">読みは文化庁「常用漢字表」と文部科学省「音訓の小・中・高等学校段階別割り振り表」によります。<br>手書きの読み取り：<a href="https://github.com/asdfjkl/kanjicanvas" target="_blank" rel="noopener">KanjiCanvas</a>（MIT License）</p>';
     app.innerHTML = h; wire();
     $("info").onclick = function () { modal(imgTag(cur) + stationInfo(cur)); };
@@ -192,6 +227,8 @@
     if ($("mpend")) $("mpend").onclick = function () { var n = mstate().pend[0], e = MANGA.filter(function (x) { return x.n === n; })[0]; if (e) manga(e, home); };
     $("rec").onclick = function () { unit(rec); };
     Array.prototype.forEach.call(document.querySelectorAll(".unit"), function (b) { b.onclick = function () { unit(+b.getAttribute("data-u")); }; });
+    if ($("vText")) $("vText").onclick = function () { s.view = "text"; KT.save(); home(); };
+    if ($("vBook")) $("vBook").onclick = function () { s.view = "book"; KT.save(); home(); };
     $("album").onclick = album; $("wall").onclick = wall; $("qr").onclick = qrScreen;
     $("kyu").onclick = kyuHome;
     if ($("wipe")) $("wipe").onclick = function () { if (confirm("漢字トラベルの記録を全部消します。いいですか？（単語トラベルの記録は消えません）")) { KT.clearAll(); boot(); } };
@@ -199,11 +236,10 @@
 
   /* ---------- 回のページ ---------- */
   function unit(u) {
-    var L = u < 0 ? kyuLevel(u) : null;
-    var un = L ? {big: "🏅 級別漢字チャレンジ", title: L.name + "の漢字（" + L.kanji.length + "字）", kanji: L.kanji} : G1.units[u - 1], ks = un.kanji.split(""), q = KT.quiet();
-    var h = bar(unitName(u), true) + '<div class="card"><div class="hint">' + esc(un.big) + '</div><div class="h1">' + esc(un.title) + '</div><div class="kgrid">' +
-      ks.map(function (k) { var x = KT.get().kanji[k] || {o: 0, x: 0}; return '<span class="' + (KT.mastered(k) ? "m" : "") + '">' + esc(k) + '<small>' + x.o + '</small></span>'; }).join("") +
-      '</div><p class="hint">字の下の数字は正解した回数。3回以上正解すると「覚えた」になります。</p></div>' +
+    var L = u < 0 ? kyuLevel(u) : null, B = u >= 1000 ? bookLesson(u) : null;
+    var un = L ? {big: "🏅 級別漢字チャレンジ", title: L.name + "の漢字（" + L.kanji.length + "字）", kanji: L.kanji} : B ? {big: "📗 " + B.sec + "　" + B.label, title: B.title, kanji: B.kanji} : G1.units[u - 1], ks = un.kanji.split(""), q = KT.quiet();
+    var h = bar(unitName(u), true) + '<div class="card"><div class="hint">' + esc(un.big) + '</div><div class="h1">' + esc(un.title) + '</div>' +
+      (function () { var mm = ks.filter(KT.mastered).length; return '<div class="prog"><div style="width:' + Math.round(100 * mm / ks.length) + '%"></div></div><p class="hint">この中の漢字 ' + ks.length + '字のうち、覚えた字 ' + mm + '字（3回以上正解すると「覚えた」になります）。どの字が出るかは、練習を始めてからのお楽しみ。</p>'; })() + '</div>' +
       '<div class="modes"><button class="mode" data-m="write">✍️<b>書く</b><small>読みを見て、指で書く</small></button>' +
       '<button class="mode" data-m="read">⌨️<b>読む</b><small>キーボードで読みを打つ</small></button>' +
       '<button class="mode" data-m="readhand">✍️<b>読む（手書き）</b><small>ひらがなを指で書く</small></button>' +
@@ -451,7 +487,7 @@
     if (i >= set.length) return result(u, log, function () { writeQ(u, makeSet(u, SET_N), 0, []); });
     var it = set[i];
     app.innerHTML = bar("✍️ 書く　" + (i + 1) + " / " + set.length, true) +
-      '<div class="card"><div class="ex">色のついた読みを、漢字で書こう</div><div class="word">' + wordAsYomi(it) + '</div>' +
+      '<div class="card"><div class="ex">色のついた読みを、漢字で書こう</div><div class="word">' + wordAsYomi(it) + '</div>' + sentenceHTML(it) +
       '<div class="pad" id="pad"></div><div class="cand" id="cand"></div><div class="res" id="res"></div>' +
       '<div class="row" style="justify-content:center"><button class="btn gray small" style="width:auto;padding:11px 22px" id="undo">↩ 1画もどす</button>' +
       '<button class="btn gray small" style="width:auto;padding:11px 22px" id="clr">🧽 ぜんぶ消す</button></div>' +
@@ -552,7 +588,8 @@
   function mole(u, set, i, log) {
     if (i >= set.length) return result(u, log, function () { mole(u, makeSet(u, SET_N), 0, []); });
     var it = set[i], over = false;
-    var ks = G1.units[u - 1].kanji.split("").filter(function (k) { return k !== it.k; });
+    var source = u < 0 ? kyuLevel(u) : u >= 1000 ? bookLesson(u) : G1.units[u - 1];
+    var ks = source.kanji.split("").filter(function (k) { return k !== it.k; });
     var cand = shuffle([it.k].concat(shuffle(ks).slice(0, 5)));
     app.innerHTML = bar("🐹 もぐらたたき　" + (i + 1) + " / " + set.length, true) +
       '<div class="card center"><div class="ex">この読みの漢字のモグラをたたこう</div><div class="word">' + wordAsYomi(it) + '</div></div>' +
@@ -562,7 +599,7 @@
     var up = 0, timer = setInterval(function () {
       if (over || !document.getElementById("h0")) return clearInterval(timer);
       Array.prototype.forEach.call(document.querySelectorAll(".hole"), function (h) { h.classList.remove("up"); });
-      var pick = shuffle([0, 1, 2, 3, 4, 5]).slice(0, 3);
+      var pick = shuffle(cand.map(function (_, j) { return j; })).slice(0, 3);
       if (pick.indexOf(cand.indexOf(it.k)) < 0 && (up++ % 2)) pick[0] = cand.indexOf(it.k);
       pick.forEach(function (j) { var h = $("h" + j); if (h) h.classList.add("up"); });
     }, 1300);
