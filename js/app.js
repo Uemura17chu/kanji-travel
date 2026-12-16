@@ -126,13 +126,13 @@
   }
   function phone() {
     app.innerHTML = '<div class="card center" style="margin-top:40px"><div class="h1">📱 漢字トラベルは、スマホではできません</div><p class="hint" style="font-size:17px">学校の <b>iPad</b> で開いてね。</p></div>' +
-      '<div class="card center" style="margin-top:28px"><div class="hint">先生用（宿場町のイラスト・漫画の確認）</div>' +
+      '<div class="card center" style="margin-top:28px"><div class="hint">先生用（確認用番号で、漢字トラベル全体を試せます。記録は先生用に別に保存）</div>' +
       '<input id="tpNum" class="inp" inputmode="numeric" maxlength="4" placeholder="確認用番号" autocomplete="off">' +
       '<button class="btn gray" id="tpGo">開く</button><div class="res" id="tpRes"></div></div>';
     $("tpGo").onclick = function () {
       if (KT.C.TEST_NUMS.indexOf(($("tpNum").value || "").trim()) < 0) { $("tpRes").className = "res ng"; $("tpRes").textContent = "番号がちがいます"; return; }
-      tpOK = true; try { sessionStorage.setItem("kt_tp", "1"); } catch (e) {}
-      teacherPreview();
+      try { sessionStorage.setItem("kt_tp", "1"); sessionStorage.setItem("kt_tp_num", ($("tpNum").value || "").trim()); } catch (e) { $("tpRes").className = "res ng"; $("tpRes").textContent = "このブラウザでは開けません"; return; }
+      location.reload();   // 先生専用の保存場所に切りかえて、漢字トラベル全体を開き直す
     };
   }
 
@@ -248,12 +248,14 @@
   /* ---------- 先生確認用：画像と漫画を閲覧するだけ ---------- */
   // 先生確認用は、どの端末でも使える（12/17 上村先生）。
   // ・iPad・パソコン：確認用番号（1899・2899・3899）で入ったときだけ、ホームのいちばん下に「先生確認用」。生徒には出ない。
-  // ・スマホ：生徒は今までどおり使えない。「スマホではできません」の下の先生用入口で確認用番号を入れたときだけ開く（登録も記録の保存もしない、見るだけ）。
+  // ・スマホ：生徒は今までどおり使えない。「スマホではできません」の下の先生用入口で確認用番号を入れると、
+  //   そのタブだけ先生モード（sessionStorage "kt_tp"）。保存は先生専用の場所（kanjiTravel_teacherPhone_v1）で、
+  //   練習・ゲーム・旅と漫画・級別チャレンジなど全部を試せる。同じ端末の本番の記録には触れない。
   // ※画面に出すかどうかの切りかえで、パスワードのような守りではない。
   var tpOK = false; try { tpOK = sessionStorage.getItem("kt_tp") === "1"; } catch (e) {}
   function onPhone() { return isPhone && !isIPad; }
-  function teacherOK() { return onPhone() ? tpOK : KT.isTester(); }
-  function tpHome() { return onPhone() ? phone() : home(); }
+  function teacherOK() { return (!onPhone() || tpOK) && KT.isTester(); }
+  function tpHome() { return (onPhone() && !tpOK) ? phone() : home(); }
   function teacherPreview() {
     if (!teacherOK()) return tpHome();
     app.innerHTML = bar("先生確認用", true) +
@@ -785,7 +787,14 @@
 
   /* ---------- 起動 ---------- */
   function boot() {
-    if (isPhone && !isIPad) return phone();
+    if (isPhone && !isIPad) {
+      if (!tpOK) return phone();
+      // スマホの先生モード：先生専用の保存場所（kt-core.js）に、確認用番号で登録して始める
+      var tn = ""; try { tn = sessionStorage.getItem("kt_tp_num") || ""; } catch (e) {}
+      if (KT.C.TEST_NUMS.indexOf(tn) < 0) { try { sessionStorage.removeItem("kt_tp"); } catch (e) {} return phone(); }
+      if (!KT.get() || KT.curNum() !== tn) { var rr = KT.register(tn, "先生（スマホ確認用）"); if (!rr.ok) return phone(); }
+      return opening();
+    }
     var lc = KT.lifecycle();
     if (lc === "farewell" || lc === "fresh") {
       KT.clearAll();

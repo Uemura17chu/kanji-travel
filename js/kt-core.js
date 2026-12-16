@@ -5,7 +5,9 @@
    ・学年の切りかえ・卒業・先生の確認用番号・平日の昼の判定は、単語トラベルと同じ決まり。
    ========================================================= */
 (function () {
-  var KEY = "kanjiTravel_v1";
+  // 先生がスマホの入口から確認用番号で入ったとき（そのタブだけ sessionStorage "kt_tp"）は、先生専用の保存場所を使う。
+  // 同じ端末の本番の記録（kanjiTravel_v1）には、読むことも書くこともしない（12/17 上村先生）。
+  var KEY = (function () { try { if (sessionStorage.getItem("kt_tp") === "1") return "kanjiTravel_teacherPhone_v1"; } catch (e) {} return "kanjiTravel_v1"; })();
   var C = {
     GRADE_START: "04-08",                 // 新しい学年の番号を入れ始める日（始業式）
     WIPE_DATES: {"2027": "2027-03-01", "2028": "2028-03-01", "2029": "2029-03-01"}, // 卒業の年の、記録を消す日
