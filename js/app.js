@@ -66,7 +66,7 @@
     KT.save(); return got;
   }
   function imgTag(s, cls) {
-    return '<div class="' + (cls || "stimg") + '"><img src="' + esc(s.img) + '" alt="" onerror="this.style.display=\'none\';this.parentNode.classList.add(\'noimg\')"><span class="ph">' +
+    return '<div class="' + (cls || "stimg") + '"><img src="' + esc(s.img) + '?v=kt-art-1216" alt="" onerror="this.style.display=\'none\';this.parentNode.classList.add(\'noimg\')"><span class="ph">' +
       (s.boat ? "⛵" : s.kind === "bus" ? "🚌" : s.kind === "goal" ? "🏁" : s.kind === "ending" ? "🌅" : "🏯") + '<br><small>イラスト準備中</small></span></div>';
   }
   function stationInfo(s, nextKm) {
@@ -307,7 +307,7 @@
     var num = ("0" + e.n).slice(-2);
     ov.innerHTML = '<div class="mtop"><span class="mno">第' + e.n + '話　' + esc(e.place) + '</span><button class="mstop" id="mstop">途中でやめる</button></div>' +
       '<div class="mttl">' + esc(e.title) + '</div>' +
-      '<div class="mimg" id="mimg"><img id="mpic" src="manga/g1/g1_m' + num + '.webp" alt=""><div class="mph">🎨 漫画の絵は準備中</div></div>' +
+      '<div class="mimg" id="mimg"><img id="mpic" src="manga/g1/g1_m' + num + '.webp?v=kt-art-1216" alt=""><div class="mph">🎨 漫画の絵は準備中</div></div>' +
       '<div class="mtxt">' + mask(e.text.replace(/生徒が/g, "きみが")) + '</div>' +
       '<div class="mwrite"><div class="ex">' + esc(e.where) + 'に、色のついた読みの字を書こう</div><div class="word">' + wordAsYomi(it) + '</div>' +
       (find ? '<div class="mfind">この中に、書く字があるよ。見つけて、自分で書こう<div>' + choices(e).map(function (k) { return '<span>' + esc(k) + '</span>'; }).join("") + '</div></div>' : '') +
