@@ -219,7 +219,8 @@
     h += '<div class="sec">そのほか</div><div class="homegrid2">' +
       '<button class="btn gray" id="album">🗾 旅のアルバム</button><button class="btn gray" id="wall">🖼 書いた字の一覧</button>' +
       '<button class="btn gray" id="qr">📱 国語の先生に見せるQR</button><button class="btn gray" id="kyu">🏅 級別漢字チャレンジ</button>' +
-      '<a class="btn gray linkbtn" href="' + GRAM_URL + '">📘 英文法トラベル</a><a class="btn gray linkbtn" href="' + TANGO_URL + '">✈️ 単語トラベル</a></div>' +
+      '<a class="btn gray linkbtn" href="' + GRAM_URL + '">📘 英文法トラベル</a><a class="btn gray linkbtn" href="' + TANGO_URL + '">✈️ 単語トラベル</a>' +
+      (KT.isTester() ? '<button class="btn gray" id="teacherPreview">先生確認用</button>' : '') + '</div>' +
       '<p class="hint center src">読みは文化庁「常用漢字表」と文部科学省「音訓の小・中・高等学校段階別割り振り表」によります。<br>手書きの読み取り：<a href="https://github.com/asdfjkl/kanjicanvas" target="_blank" rel="noopener">KanjiCanvas</a>（MIT License）</p>';
     app.innerHTML = h; wire();
     $("info").onclick = function () { modal(imgTag(cur) + stationInfo(cur)); };
@@ -231,7 +232,61 @@
     if ($("vBook")) $("vBook").onclick = function () { s.view = "book"; KT.save(); home(); };
     $("album").onclick = album; $("wall").onclick = wall; $("qr").onclick = qrScreen;
     $("kyu").onclick = kyuHome;
+    if ($("teacherPreview")) $("teacherPreview").onclick = teacherPreview;
     if ($("wipe")) $("wipe").onclick = function () { if (confirm("漢字トラベルの記録を全部消します。いいですか？（単語トラベルの記録は消えません）")) { KT.clearAll(); boot(); } };
+  }
+
+
+  /* ---------- 先生確認用：画像と漫画を閲覧するだけ ---------- */
+  function teacherPreview() {
+    if (!KT.isTester()) return home();
+    app.innerHTML = bar("先生確認用", true) +
+      '<p class="hint">進み具合にかかわらず、宿場町と漫画を確認できます。</p>' +
+      '<div class="homegrid2"><button class="btn gray" id="teacherStops">🗾 宿場町のイラスト</button>' +
+      '<button class="btn gray" id="teacherManga">📖 漫画</button></div>';
+    wire(home);
+    $("teacherStops").onclick = function () { teacherGallery(false); };
+    $("teacherManga").onclick = function () { teacherGallery(true); };
+  }
+  function teacherGallery(comics) {
+    if (!KT.isTester()) return home();
+    var version = "?view=" + Date.now();
+    var picture = function (path, label, cls, lazy) {
+      return '<div class="' + cls + '"><img ' + (lazy ? 'loading="lazy" ' : '') + 'src="' +
+        esc(path + version) + '"' + (cls.indexOf("teacherComic") >= 0 ? ' style="width:100%;height:auto;max-height:62vh;object-fit:contain"' : '') + ' alt="' + esc(label) + '" onerror="this.style.display=\'none\';this.parentNode.classList.add(\'noimg\')"><span class="ph">準備中</span></div>';
+    };
+    var cards = [], html = bar(comics ? "漫画の確認" : "宿場町のイラスト確認", true);
+    var add = function (items) {
+      return '<div class="alb">' + items.map(function (x) {
+        var i = cards.push(x) - 1;
+        return '<button class="ac" data-preview="' + i + '">' +
+          picture(x.path, x.label, "athumb", true) + '<div>' + esc(x.label) + '</div></button>';
+      }).join("") + '</div>';
+    };
+    if (comics) {
+      html += '<p class="hint">中学1年・東海道。絵が未完成の回は「準備中」ですが、お話は読めます。</p>' +
+        add(MANGA.map(function (e) {
+          return { label: "第" + e.n + "話　" + e.place + "「" + e.title + "」",
+            path: "manga/g1/g1_m" + ("0" + e.n).slice(-2) + ".webp", episode: e };
+        }));
+    } else {
+      ["1", "2", "3"].forEach(function (g) {
+        html += '<div class="sec">中学' + g + '年　' + esc(ROUTE[g].title) + '</div>' +
+          add(stops(g).map(function (s, i) { return { label: i + ". " + s.name, path: s.img, stop: s }; }));
+      });
+    }
+    app.innerHTML = html;
+    wire(teacherPreview);
+    Array.prototype.forEach.call(app.querySelectorAll("[data-preview]"), function (b) {
+      b.onclick = function () {
+        if (!KT.isTester()) return home();
+        var x = cards[+b.getAttribute("data-preview")], e = x.episode;
+        modal('<div class="h1">' + esc(x.label) + '</div>' +
+          picture(x.path, x.label, e ? "stimg teacherComic" : "stimg", false) +
+          (e ? '<p>' + esc(e.text) + '</p><p>書く字：' + esc(e.k) + '（' + esc(e.where) + '）</p>' +
+            (e.hist ? '<p class="hint">歴史メモ：' + esc(e.hist) + '</p>' : '') : stationInfo(x.stop)));
+      };
+    });
   }
 
   /* ---------- 回のページ ---------- */
