@@ -102,7 +102,7 @@
 
   /* ---------- 画面の部品 ---------- */
   // 単語トラベル・英文法トラベル（同じサイト）へのリンク。どの画面からも、単語トラベルに戻れるようにする
-  var TANGO_URL = "https://uemura17chu.github.io/Tango-test/tango_travel/", GRAM_URL = TANGO_URL + "grammar/index.html";
+  var TANGO_URL = "https://uemura17chu.github.io/Tango-test/tango_travel/", GRAM_URL = TANGO_URL + "eibunpo/index.html";
   var toTango = '<a class="chip tango" href="' + TANGO_URL + '">← 単語トラベルへ戻る</a>';
   function bar(t, back) {
     var s = KT.get();
