@@ -248,45 +248,58 @@
     $("teacherStops").onclick = function () { teacherGallery(false); };
     $("teacherManga").onclick = function () { teacherGallery(true); };
   }
+  // 一覧 → 1枚ずつの画面。漫画はページ全体（いちばん下の書く枠まで）が見えるように、切らずに全体を表示する（12/17 上村先生）
+  var TP_V = "?view=" + Date.now();
+  function teacherCards(comics) {
+    if (comics) return MANGA.map(function (e) {
+      return { label: "第" + e.n + "話　" + e.place + "「" + e.title + "」", path: "manga/g1/g1_m" + ("0" + e.n).slice(-2) + ".webp", episode: e, sec: "中学1年　東海道" };
+    });
+    var out = [];
+    ["1", "2", "3"].forEach(function (g) {
+      stops(g).forEach(function (s, i) { out.push({ label: i + ". " + s.name, path: s.img, stop: s, sec: "中学" + g + "年　" + ROUTE[g].title }); });
+    });
+    return out;
+  }
+  function tpImg(x, cls, lazy) {
+    return '<div class="' + cls + '"><img ' + (lazy ? 'loading="lazy" ' : '') + 'src="' + esc(x.path + TP_V) + '" alt="' + esc(x.label) +
+      '" onerror="this.style.display=\'none\';this.parentNode.classList.add(\'noimg\')"><span class="ph">準備中</span></div>';
+  }
   function teacherGallery(comics) {
     if (!KT.isTester()) return home();
-    var version = "?view=" + Date.now();
-    var picture = function (path, label, cls, lazy) {
-      return '<div class="' + cls + '"><img ' + (lazy ? 'loading="lazy" ' : '') + 'src="' +
-        esc(path + version) + '"' + (cls.indexOf("teacherComic") >= 0 ? ' style="width:100%;height:auto;max-height:62vh;object-fit:contain"' : '') + ' alt="' + esc(label) + '" onerror="this.style.display=\'none\';this.parentNode.classList.add(\'noimg\')"><span class="ph">準備中</span></div>';
-    };
-    var cards = [], html = bar(comics ? "漫画の確認" : "宿場町のイラスト確認", true);
-    var add = function (items) {
-      return '<div class="alb">' + items.map(function (x) {
-        var i = cards.push(x) - 1;
-        return '<button class="ac" data-preview="' + i + '">' +
-          picture(x.path, x.label, "athumb", true) + '<div>' + esc(x.label) + '</div></button>';
-      }).join("") + '</div>';
-    };
-    if (comics) {
-      html += '<p class="hint">中学1年・東海道。絵が未完成の回は「準備中」ですが、お話は読めます。</p>' +
-        add(MANGA.map(function (e) {
-          return { label: "第" + e.n + "話　" + e.place + "「" + e.title + "」",
-            path: "manga/g1/g1_m" + ("0" + e.n).slice(-2) + ".webp", episode: e };
-        }));
-    } else {
-      ["1", "2", "3"].forEach(function (g) {
-        html += '<div class="sec">中学' + g + '年　' + esc(ROUTE[g].title) + '</div>' +
-          add(stops(g).map(function (s, i) { return { label: i + ". " + s.name, path: s.img, stop: s }; }));
-      });
-    }
-    app.innerHTML = html;
+    var cards = teacherCards(comics), html = bar(comics ? "漫画の確認" : "宿場町のイラスト確認", true), last = "";
+    html += '<p class="hint">' + (comics ? "絵が未完成の回は「準備中」ですが、お話は読めます。押すと1話ずつ大きく見られます。" : "押すと1枚ずつ大きく見られます。") + '</p>';
+    cards.forEach(function (x, i) {
+      if (x.sec !== last) { html += (last ? '</div>' : '') + '<div class="sec">' + esc(x.sec) + '</div><div class="alb' + (comics ? ' tall' : '') + '">'; last = x.sec; }
+      html += '<button class="ac" data-preview="' + i + '">' + tpImg(x, "athumb" + (comics ? " tall" : ""), true) + '<div>' + esc(x.label) + '</div></button>';
+    });
+    app.innerHTML = html + '</div>';
     wire(teacherPreview);
     Array.prototype.forEach.call(app.querySelectorAll("[data-preview]"), function (b) {
-      b.onclick = function () {
-        if (!KT.isTester()) return home();
-        var x = cards[+b.getAttribute("data-preview")], e = x.episode;
-        modal('<div class="h1">' + esc(x.label) + '</div>' +
-          picture(x.path, x.label, e ? "stimg teacherComic" : "stimg", false) +
-          (e ? '<p>' + esc(e.text) + '</p><p>書く字：' + esc(e.k) + '（' + esc(e.where) + '）</p>' +
-            (e.hist ? '<p class="hint">歴史メモ：' + esc(e.hist) + '</p>' : '') : stationInfo(x.stop)));
-      };
+      b.onclick = function () { teacherView(comics, +b.getAttribute("data-preview")); };
     });
+  }
+  function teacherView(comics, i) {
+    if (!KT.isTester()) return home();
+    var cards = teacherCards(comics), n = cards.length;
+    i = (i + n) % n;
+    var x = cards[i], e = x.episode;
+    app.innerHTML = bar((i + 1) + " / " + n + "　" + esc(x.label), true) +
+      '<div class="tpnav"><button class="btn gray small" id="tpPrev">← 前</button><button class="btn gray small" id="tpNext">次 →</button></div>' +
+      tpImg(x, comics ? "tpview tall" : "tpview", false) +
+      '<div class="card">' + (e
+        ? '<div class="h1">' + esc(x.label) + '</div><p>' + esc(e.text) + '</p><p>書く字：<b>' + esc(e.k) + '</b>（' + esc(e.where) + '）</p>' +
+          (e.hist ? '<p class="hint">歴史メモ：' + esc(e.hist) + '</p>' : '')
+        : stationInfo(x.stop)) + '</div>';
+    wire(function () { teacherGallery(comics); });
+    $("tpPrev").onclick = function () { teacherView(comics, i - 1); };
+    $("tpNext").onclick = function () { teacherView(comics, i + 1); };
+    var sx = null, box = app.querySelector(".tpview");   // 指で左右にすべらせても前後へ
+    box.addEventListener("touchstart", function (ev) { sx = ev.touches[0].clientX; }, { passive: true });
+    box.addEventListener("touchend", function (ev) {
+      if (sx == null) return; var dx = ev.changedTouches[0].clientX - sx; sx = null;
+      if (Math.abs(dx) > 60) teacherView(comics, dx < 0 ? i + 1 : i - 1);
+    });
+    window.scrollTo(0, 0);
   }
 
   /* ---------- 回のページ ---------- */
