@@ -125,7 +125,15 @@
       '<a class="btn gold" href="' + TANGO_COIN_URL + '">単語トラベルのコイン交換所を開く</a>');
   }
   function phone() {
-    app.innerHTML = '<div class="card center" style="margin-top:40px"><div class="h1">📱 漢字トラベルは、スマホではできません</div><p class="hint" style="font-size:17px">学校の <b>iPad</b> で開いてね。</p></div>';
+    app.innerHTML = '<div class="card center" style="margin-top:40px"><div class="h1">📱 漢字トラベルは、スマホではできません</div><p class="hint" style="font-size:17px">学校の <b>iPad</b> で開いてね。</p></div>' +
+      '<div class="card center" style="margin-top:28px"><div class="hint">先生用（宿場町のイラスト・漫画の確認）</div>' +
+      '<input id="tpNum" class="inp" inputmode="numeric" maxlength="4" placeholder="確認用番号" autocomplete="off">' +
+      '<button class="btn gray" id="tpGo">開く</button><div class="res" id="tpRes"></div></div>';
+    $("tpGo").onclick = function () {
+      if (KT.C.TEST_NUMS.indexOf(($("tpNum").value || "").trim()) < 0) { $("tpRes").className = "res ng"; $("tpRes").textContent = "番号がちがいます"; return; }
+      tpOK = true; try { sessionStorage.setItem("kt_tp", "1"); } catch (e) {}
+      teacherPreview();
+    };
   }
 
   /* ---------- 登録 ---------- */
@@ -220,7 +228,7 @@
       '<button class="btn gray" id="album">🗾 旅のアルバム</button><button class="btn gray" id="wall">🖼 書いた字の一覧</button>' +
       '<button class="btn gray" id="qr">📱 国語の先生に見せるQR</button><button class="btn gray" id="kyu">🏅 級別漢字チャレンジ</button>' +
       '<a class="btn gray linkbtn" href="' + GRAM_URL + '">📘 英文法トラベル</a><a class="btn gray linkbtn" href="' + TANGO_URL + '">✈️ 単語トラベル</a>' +
-      (KT.isTester() ? '<button class="btn gray" id="teacherPreview">先生確認用</button>' : '') + '</div>' +
+      (teacherOK() ? '<button class="btn gray" id="teacherPreview">先生確認用</button>' : '') + '</div>' +
       '<p class="hint center src">読みは文化庁「常用漢字表」と文部科学省「音訓の小・中・高等学校段階別割り振り表」によります。<br>手書きの読み取り：<a href="https://github.com/asdfjkl/kanjicanvas" target="_blank" rel="noopener">KanjiCanvas</a>（MIT License）</p>';
     app.innerHTML = h; wire();
     $("info").onclick = function () { modal(imgTag(cur) + stationInfo(cur)); };
@@ -238,13 +246,21 @@
 
 
   /* ---------- 先生確認用：画像と漫画を閲覧するだけ ---------- */
+  // 先生確認用は、どの端末でも使える（12/17 上村先生）。
+  // ・iPad・パソコン：確認用番号（1899・2899・3899）で入ったときだけ、ホームのいちばん下に「先生確認用」。生徒には出ない。
+  // ・スマホ：生徒は今までどおり使えない。「スマホではできません」の下の先生用入口で確認用番号を入れたときだけ開く（登録も記録の保存もしない、見るだけ）。
+  // ※画面に出すかどうかの切りかえで、パスワードのような守りではない。
+  var tpOK = false; try { tpOK = sessionStorage.getItem("kt_tp") === "1"; } catch (e) {}
+  function onPhone() { return isPhone && !isIPad; }
+  function teacherOK() { return onPhone() ? tpOK : KT.isTester(); }
+  function tpHome() { return onPhone() ? phone() : home(); }
   function teacherPreview() {
-    if (!KT.isTester()) return home();
+    if (!teacherOK()) return tpHome();
     app.innerHTML = bar("先生確認用", true) +
       '<p class="hint">進み具合にかかわらず、宿場町と漫画を確認できます。</p>' +
       '<div class="homegrid2"><button class="btn gray" id="teacherStops">🗾 宿場町のイラスト</button>' +
       '<button class="btn gray" id="teacherManga">📖 漫画</button></div>';
-    wire(home);
+    wire(tpHome);
     $("teacherStops").onclick = function () { teacherGallery(false); };
     $("teacherManga").onclick = function () { teacherGallery(true); };
   }
@@ -265,7 +281,7 @@
       '" onerror="this.style.display=\'none\';this.parentNode.classList.add(\'noimg\')"><span class="ph">準備中</span></div>';
   }
   function teacherGallery(comics) {
-    if (!KT.isTester()) return home();
+    if (!teacherOK()) return tpHome();
     var cards = teacherCards(comics), html = bar(comics ? "漫画の確認" : "宿場町のイラスト確認", true), last = "";
     html += '<p class="hint">' + (comics ? "絵が未完成の回は「準備中」ですが、お話は読めます。押すと1話ずつ大きく見られます。" : "押すと1枚ずつ大きく見られます。") + '</p>';
     cards.forEach(function (x, i) {
@@ -279,7 +295,7 @@
     });
   }
   function teacherView(comics, i) {
-    if (!KT.isTester()) return home();
+    if (!teacherOK()) return tpHome();
     var cards = teacherCards(comics), n = cards.length;
     i = (i + n) % n;
     var x = cards[i], e = x.episode;
