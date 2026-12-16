@@ -405,7 +405,7 @@
 
   /* ---------- 書くと進む漫画（宿場に着いた瞬間、前ぶれなしに全画面で出る） ---------- */
   var MANGA = window.KT_MANGA_G1 || [];
-  var LEAD = {A: "A", B: "B", C: "C", D: "D", E: "E"};
+  var LEAD = {A: "はると", B: "れんと", C: "ひなた", D: "みさき", E: "みなみ"};   // 5人の名前（12/17 上村先生）：A 紺パーカー／B 眼鏡／C ポニーテール／D 紫パーカー／E お団子
   var EXTRA = {"羽": {w: "一羽", i: 1, y: "わ"}};   // 1年の420字にない字（例外）の読み
   function mstate() { var s = KT.get(); s.manga = s.manga || {}; var g = String(KT.grade() || 1); s.manga[g] = s.manga[g] || {done: {}, pend: []}; return s.manga[g]; }
   function epForStop(idx) { var g = KT.grade() || 1; if (g !== 1) return null; var n = idx - 1; return MANGA.filter(function (e) { return e.n === n; })[0] || null; }
