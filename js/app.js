@@ -686,6 +686,21 @@
     $("go").onclick = function () { done ? null : judge(false); };
     $("skip").onclick = function () { judge(true); };
     inp.onkeydown = function (e) { if (e.key === "Enter" && !e.isComposing) { if (done) $("go").click(); else judge(false); } };
+    // 正しい読みが打てたら、「こたえる」を押さなくても⭕にして、少しして次の問題へ（12/17 上村先生）。まちがいのときは今までどおりボタンで。
+    function autoOK() {
+      if (done) return;
+      var a = hira(inp.value);
+      if (!a || !(yomiOK(it).indexOf(a) >= 0 || a === it.y + tail(it))) return;
+      judge(false);
+      try { inp.blur(); } catch (e) {}
+      var last = log[log.length - 1]; if (last && last.got && last.got.length) return;   // 宿場に着いた・漫画が出るときは、今までどおり「つぎへ」で
+      setTimeout(function () { if (document.getElementById("ans") === inp) readQ(u, set, i + 1, log); }, 900);
+    }
+    // 日本語入力で変換中（未確定）のあいだは採点しない。確定したあとにだけ判定する（12/17 dot確認：未確定の「か」で採点されないように）
+    var composing = false;
+    inp.addEventListener("compositionstart", function () { composing = true; });
+    inp.addEventListener("compositionend", function () { composing = false; setTimeout(autoOK, 0); });
+    inp.addEventListener("input", function (e) { if (composing || (e && e.isComposing)) return; autoOK(); });
   }
 
   /* ---------- いん石（読みを選ぶ） ---------- */
