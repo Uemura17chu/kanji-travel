@@ -838,14 +838,13 @@
   }
   /* 単語トラベルの番号とちがうとき（2026-12-19 上村先生・第4版）
      同じiPadの単語トラベル（localStorage "tangoTravel_v1"）の、今の学年の番号と名前を読むだけ（書きこまない）。
-     ・単語側が「今の学年の有効な番号」で、名前も同じ（空白を除いてくらべる）→ 漢字側の番号を自動で合わせ、一度だけ知らせる。
-     ・単語側の番号が別の学年・無効、または名前がちがう → 自動では変えず「先生のところに来てください」。
+     ・単語側が「今の学年の有効な番号」→ 漢字側の番号を自動で合わせ、一度だけ知らせる（名前はちがってもよい：12/19 00:42 上村先生）。
+     ・単語側の番号が別の学年・無効 → 自動では変えず「先生のところに来てください」。
      ・単語側が先生の確認用番号・未登録、漢字側が確認用番号 → 何もしない。
      ・先生の「番号を直すQR」で直した番号（qrFix）は、自動で合わせない（先生の訂正を取り消さない）。
      ・保存に失敗したら元の番号に戻し、「合わせました」は出さない。
      登録・新しい学年の番号を入れるときは、単語側に同じ学年の有効な生徒番号があるときだけ、ちがう番号をはねる。 */
   function tangoRaw() { try { var t = JSON.parse(localStorage.getItem("tangoTravel_v1")); return t && t.v === 1 ? t : null; } catch (e) { return null; } }
-  function nameKey(x) { x = String(x || ""); try { x = x.normalize("NFKC"); } catch (e) {} return x.replace(/[\s\u3000]/g, ""); }
   // 登録・進級で使う：単語側のその学年の「有効な生徒番号」。なければ ""（今までどおり自由に入れられる）
   function tangoNumFor(g) {
     var t = tangoRaw(); if (!t || !t.nums || !g || !t.nums[g]) return "";
@@ -859,7 +858,6 @@
     if (tn === cur || KT.C.TEST_NUMS.indexOf(tn) >= 0) return {act: "none"};
     if (s.qrFix && s.qrFix[g] === cur) return {act: "none"};
     if (!KT.checkNumber(tn, g).ok) return {act: "teacher", tn: tn};
-    if (!nameKey(t.name) || nameKey(t.name) !== nameKey(s.name)) return {act: "teacher", tn: tn};
     return {act: "fix", tn: tn};
   }
   function numFixed(tn) {
@@ -874,7 +872,7 @@
   function numMismatch(tn) {
     var s = KT.get(), cur = KT.curNum(), a = KT.checkNumber(cur), b = KT.checkNumber(tn), t = tangoRaw();
     app.innerHTML = '<div class="bar"><div class="t"></div>' + toTango + '</div><div class="card center"><div class="h1">先生のところに来てください</div>' +
-      '<p>漢字トラベルの番号か名前が、単語トラベルとちがいます。</p>' +
+      '<p>単語トラベルの番号が読めないため、漢字トラベルの番号を合わせられません。</p>' +
       '<p>漢字トラベル：<b>' + esc(a.ok ? a.label : cur) + '（' + esc(cur) + '）</b>　' + esc(s.name) + '<br>単語トラベル：<b>' + esc(b.ok ? b.label : tn) + '（' + esc(tn) + '）</b>　' + esc(t && t.name || "") + '</p>' +
       '<p class="hint">このiPadを持って、先生に見せてね。今までの漢字の記録は消えません。</p></div>';
   }
