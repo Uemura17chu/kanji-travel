@@ -136,6 +136,18 @@
     };
   }
 
+  /* ---------- 学年ごとの公開（2026-12-19 上村先生） ----------
+     当面は1年生（東海道）だけ。2年生・3年生は、登録済みでも新しく入れても「準備中」を出して、旅・練習・ゲームには進めない。
+     先生の確認用番号（1899・2899・3899）は例外で、今までどおり開ける。
+     準備中の画面では何も保存しない（記録・番号・コインはそのまま）。再開は先生の指示があってから、学年ごとに OPEN_GRADES に足す。 */
+  var OPEN_GRADES = {1: 1};
+  function gradeClosed(g) { return g >= 1 && !OPEN_GRADES[g] && !KT.isTester(); }
+  function closedScreen(g, had) {
+    app.innerHTML = '<div class="bar"><div class="t"></div>' + toTango + '</div><div class="logoK">✍️ 漢字トラベル</div><div class="card center">' +
+      '<div class="h1">🚧 準備中</div><p style="font-size:19px;font-weight:900;margin:12px 0">' + g + '年生の漢字トラベルは準備中です</p>' +
+      '<p class="hint">始まったら、先生からお知らせします。' + (had ? '今までの記録とコインは、そのまま残っています。' : '') + '</p></div>';
+  }
+
   /* ---------- 登録 ---------- */
   function regScreen(msg) {
     app.innerHTML = '<div class="bar"><div class="t"></div>' + toTango + '</div><div class="logoK">✍️ 漢字トラベル</div><div class="card"><div class="h1">はじめに</div>' +
@@ -147,6 +159,7 @@
     $("go").onclick = function () {
       var r = KT.checkNumber($("num").value), nm = $("nm").value.trim();
       if (!r.ok) return regScreen(r.msg);
+      if (!OPEN_GRADES[r.g] && KT.C.TEST_NUMS.indexOf(r.num) < 0) return closedScreen(r.g, false);   // 2・3年生は登録もしない
       if (!nm && KT.C.TEST_NUMS.indexOf(r.num) < 0) return regScreen("名前を入れてください");
       var tg = tangoNumFor(r.g); if (tg && tg !== r.num && KT.C.TEST_NUMS.indexOf(r.num) < 0) return regScreen("単語トラベルの番号と同じ番号を入れてね（単語トラベルで入れた番号とちがいます）");
       app.innerHTML = '<div class="card center"><div class="h1">これでいい？</div><div class="big">' + r.label + '</div><div class="big">' + esc(nm || "先生（確認用）") + '</div>' +
@@ -164,6 +177,7 @@
   }
   // 夜行バスで日本橋へ（各学年の最初）
   function opening() {
+    if (gradeClosed(KT.grade())) return closedScreen(KT.grade(), true);
     var g = KT.grade() || 1, st = stops(g), t = trip(g);
     if (t.started) return home();
     t.started = 1; KT.save();
@@ -188,6 +202,7 @@
   }
   function unitTitle(u) { if (u >= 1000) { var L = bookLesson(u); return L ? L.title : ""; } return G1.units[u - 1].title; }
   function home() {
+    if (gradeClosed(KT.grade())) return closedScreen(KT.grade(), true);
     var s = KT.get(), g = KT.grade() || 1, st = stops(g), t = trip(g), m = marks(g);
     var cur = st[t.arrived], nxt = st[t.arrived + 1];
     var left = nxt ? Math.max(0, Math.round((m[t.arrived + 1] - t.km) * 10) / 10) : 0;
@@ -827,6 +842,7 @@
       }
     }
     var s = KT.get();
+    if (s && gradeClosed(KT.grade())) return closedScreen(KT.grade(), true);   // 進級前の番号入れ・番号合わせ・番号を直すQRより先に判定（何も書きかえない）
     var fx = /#fix=(\d{4})-(\d{4})$/.exec(location.hash);
     if (fx) { history.replaceState(null, "", location.href.split("#")[0]); if (s) return fixScreen(fx[1], fx[2]); }
     if (!s) return regScreen();
