@@ -148,6 +148,7 @@
       var r = KT.checkNumber($("num").value), nm = $("nm").value.trim();
       if (!r.ok) return regScreen(r.msg);
       if (!nm && KT.C.TEST_NUMS.indexOf(r.num) < 0) return regScreen("名前を入れてください");
+      var tg = tangoNumFor(r.g); if (tg && tg !== r.num && KT.C.TEST_NUMS.indexOf(r.num) < 0) return regScreen("単語トラベルの番号と同じ番号を入れてね（単語トラベルで入れた番号とちがいます）");
       app.innerHTML = '<div class="card center"><div class="h1">これでいい？</div><div class="big">' + r.label + '</div><div class="big">' + esc(nm || "先生（確認用）") + '</div>' +
         '<p class="hint">一度決めると、自分では変えられません。まちがえたときは先生に言ってね。</p><button class="btn" id="yes">はい</button><button class="btn gray" id="no">入れなおす</button></div>';
       $("no").onclick = function () { regScreen(); };
@@ -159,7 +160,7 @@
     app.innerHTML = '<div class="card"><div class="h1">🌸 ' + g + '年生になったね！</div><p>新しい4けたの番号を入れてね（' + g + 'から始まる番号）。</p>' +
       '<input id="num" class="inp" inputmode="numeric" maxlength="4"><div class="err">' + esc(msg || "") + '</div><button class="btn" id="go">決定</button>' +
       '<p class="hint">今までの旅と記録は、そのまま引きつぎます。</p></div>';
-    $("go").onclick = function () { var r = KT.setGradeNumber($("num").value); if (!r.ok) return newGradeScreen(r.msg); opening(); };
+    $("go").onclick = function () { var c = KT.checkNumber($("num").value, g), tg = c.ok ? tangoNumFor(g) : ""; if (tg && tg !== c.num && !KT.isTester() && KT.C.TEST_NUMS.indexOf(c.num) < 0) return newGradeScreen("単語トラベルの番号と同じ番号を入れてね（単語トラベルで入れた番号とちがいます）"); var r = KT.setGradeNumber($("num").value); if (!r.ok) return newGradeScreen(r.msg); opening(); };
   }
   // 夜行バスで日本橋へ（各学年の最初）
   function opening() {
@@ -830,7 +831,52 @@
     if (fx) { history.replaceState(null, "", location.href.split("#")[0]); if (s) return fixScreen(fx[1], fx[2]); }
     if (!s) return regScreen();
     if (KT.needNumber()) return newGradeScreen();
+    var sc = syncCheck();
+    if (sc.act === "fix") return numFixed(sc.tn);
+    if (sc.act === "teacher") return numMismatch(sc.tn);
     opening();
+  }
+  /* 単語トラベルの番号とちがうとき（2026-12-19 上村先生・第4版）
+     同じiPadの単語トラベル（localStorage "tangoTravel_v1"）の、今の学年の番号と名前を読むだけ（書きこまない）。
+     ・単語側が「今の学年の有効な番号」で、名前も同じ（空白を除いてくらべる）→ 漢字側の番号を自動で合わせ、一度だけ知らせる。
+     ・単語側の番号が別の学年・無効、または名前がちがう → 自動では変えず「先生のところに来てください」。
+     ・単語側が先生の確認用番号・未登録、漢字側が確認用番号 → 何もしない。
+     ・先生の「番号を直すQR」で直した番号（qrFix）は、自動で合わせない（先生の訂正を取り消さない）。
+     ・保存に失敗したら元の番号に戻し、「合わせました」は出さない。
+     登録・新しい学年の番号を入れるときは、単語側に同じ学年の有効な生徒番号があるときだけ、ちがう番号をはねる。 */
+  function tangoRaw() { try { var t = JSON.parse(localStorage.getItem("tangoTravel_v1")); return t && t.v === 1 ? t : null; } catch (e) { return null; } }
+  function nameKey(x) { x = String(x || ""); try { x = x.normalize("NFKC"); } catch (e) {} return x.replace(/[\s\u3000]/g, ""); }
+  // 登録・進級で使う：単語側のその学年の「有効な生徒番号」。なければ ""（今までどおり自由に入れられる）
+  function tangoNumFor(g) {
+    var t = tangoRaw(); if (!t || !t.nums || !g || !t.nums[g]) return "";
+    var tn = String(t.nums[g]); if (KT.C.TEST_NUMS.indexOf(tn) >= 0) return "";
+    return KT.checkNumber(tn, g).ok ? tn : "";
+  }
+  function syncCheck() {
+    var s = KT.get(), g = KT.grade(), cur = KT.curNum(), t = tangoRaw();
+    if (!s || !g || !cur || KT.isTester() || !t || !t.nums || !t.nums[g]) return {act: "none"};
+    var tn = String(t.nums[g]);
+    if (tn === cur || KT.C.TEST_NUMS.indexOf(tn) >= 0) return {act: "none"};
+    if (s.qrFix && s.qrFix[g] === cur) return {act: "none"};
+    if (!KT.checkNumber(tn, g).ok) return {act: "teacher", tn: tn};
+    if (!nameKey(t.name) || nameKey(t.name) !== nameKey(s.name)) return {act: "teacher", tn: tn};
+    return {act: "fix", tn: tn};
+  }
+  function numFixed(tn) {
+    var s = KT.get(), g = KT.grade(), old = KT.curNum(), a = KT.checkNumber(old), b = KT.checkNumber(tn);
+    s.nums[g] = tn;
+    if (!KT.save()) { s.nums[g] = old; return opening(); }   // 保存できなかったら元のまま。知らせも出さない
+    app.innerHTML = '<div class="card center"><div class="h1">番号を単語トラベルに合わせました</div>' +
+      '<p><b>' + esc(a.ok ? a.label : old) + '（' + esc(old) + '）</b> → <b>' + esc(b.ok ? b.label : tn) + '（' + esc(tn) + '）</b><br>' + esc(s.name) + 'さんの漢字の記録は、そのまま引きつぎます。</p>' +
+      '<button class="btn" id="ok">OK</button></div>';
+    $("ok").onclick = boot;
+  }
+  function numMismatch(tn) {
+    var s = KT.get(), cur = KT.curNum(), a = KT.checkNumber(cur), b = KT.checkNumber(tn), t = tangoRaw();
+    app.innerHTML = '<div class="bar"><div class="t"></div>' + toTango + '</div><div class="card center"><div class="h1">先生のところに来てください</div>' +
+      '<p>漢字トラベルの番号か名前が、単語トラベルとちがいます。</p>' +
+      '<p>漢字トラベル：<b>' + esc(a.ok ? a.label : cur) + '（' + esc(cur) + '）</b>　' + esc(s.name) + '<br>単語トラベル：<b>' + esc(b.ok ? b.label : tn) + '（' + esc(tn) + '）</b>　' + esc(t && t.name || "") + '</p>' +
+      '<p class="hint">このiPadを持って、先生に見せてね。今までの漢字の記録は消えません。</p></div>';
   }
   // 先生の「番号を直すQR」から来たとき：今の番号が「まちがった番号」と同じなら、確認して直す（記録はそのまま）
   function fixScreen(w, r) {
@@ -841,7 +887,13 @@
     }
     app.innerHTML = '<div class="card center"><div class="h1">番号を直します</div><p><b>' + esc(w) + '</b> → <b>' + esc(chk.label) + '（' + esc(r) + '）</b><br>' + esc(s.name) + 'さんの記録はそのままです。</p>' +
       '<button class="btn" id="yes">直す</button><button class="btn gray" id="no">やめる</button></div>';
-    $("yes").onclick = function () { s.nums[g] = r; KT.save(); boot(); };
+    $("yes").onclick = function () {
+      var old = s.nums[g], oq = s.qrFix ? s.qrFix[g] : undefined;
+      s.nums[g] = r; s.qrFix = s.qrFix || {}; s.qrFix[g] = r;   // 先生が直した番号は、自動で合わせない
+      if (!KT.save()) { s.nums[g] = old; if (oq === undefined) delete s.qrFix[g]; else s.qrFix[g] = oq;
+        app.innerHTML = '<div class="card center"><div class="h1">保存できませんでした</div><p>番号は直っていません。もう一度ためしてください。</p><button class="btn" id="ok">OK</button></div>'; return ($("ok").onclick = boot); }
+      boot();
+    };
     $("no").onclick = boot;
   }
   boot();
