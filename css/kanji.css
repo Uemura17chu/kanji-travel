@@ -100,7 +100,7 @@ a.btn{text-align:center;text-decoration:none;box-sizing:border-box}
 .kyulist{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .unit.kyu b{font-size:22px}
 .chip.tango{background:#ffd23f;color:#5a3d00;text-decoration:none;white-space:nowrap}
-.homegrid2 a.linkbtn{display:block;box-sizing:border-box;text-decoration:none;text-align:center}
+.homegrid2 a.linkbtn,.mbox a.linkbtn{display:block;box-sizing:border-box;text-decoration:none;text-align:center}
 .viewsw{display:flex;gap:6px;margin:14px 0 4px;background:#e6edf5;border-radius:14px;padding:4px}
 .viewsw button{flex:1;padding:11px 6px;border-radius:11px;font-weight:800;font-size:16px;background:transparent;color:#4a5a6e}
 .viewsw button.on{background:#fff;color:#1d4e9e;box-shadow:0 2px 6px rgba(0,0,0,.12)}
