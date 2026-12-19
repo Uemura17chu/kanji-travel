@@ -116,12 +116,13 @@
   }
   // 12/19 上村先生：上のほうには「ほかのトラベルへ」1つだけ。押すと単語・英文法・理科が並ぶ（今いる漢字はのせない）
   var RIKA_URL = "https://uemura17chu.github.io/rika-travel/";
+  var RIKA_OPEN = true;   // 12/19：理科トラベルを生徒にも開く（第1話から）。止めるときは false
   function travels() {
     var m = document.createElement("div"); m.className = "modal";
     m.innerHTML = '<div class="mbox"><div class="h1">🧳 ほかのトラベル</div>' +
       '<a class="btn gold linkbtn" href="' + TANGO_URL + '">✈️ 単語トラベル</a>' +
       '<a class="btn linkbtn" style="background:#2f7fd8;color:#fff" href="' + GRAM_URL + '">📘 英文法トラベル</a>' +
-      '<button class="btn" id="tvRika" style="background:#2f9e62;color:#fff">🔬 理科トラベル<small style="display:block;font-size:13px;opacity:.9">' + (KT.isTester() ? "先生の確認用：中を見る" : "準備中") + '</small></button>' +
+      '<button class="btn" id="tvRika" style="background:#2f9e62;color:#fff">🔬 理科トラベル<small style="display:block;font-size:13px;opacity:.9">' + (KT.isTester() ? "先生の確認用：中を見る" : RIKA_OPEN ? "第1話がはじまったよ" : "準備中") + '</small></button>' +
       '<button class="btn gray" id="tvBack">もどる</button></div>';
     document.body.appendChild(m);
     var close = function () { document.removeEventListener("keydown", key); m.remove(); try { if ($("travels")) $("travels").focus(); } catch (e) {} };
@@ -129,7 +130,7 @@
     document.addEventListener("keydown", key);
     m.querySelector("#tvBack").onclick = close;
     m.querySelector("#tvRika").onclick = function () {
-      if (KT.isTester()) { location.href = RIKA_URL; return; }   // 先生の確認用番号だけ、中を見られる
+      if (RIKA_OPEN || KT.isTester()) { location.href = RIKA_URL; return; }   // 12/19 から生徒も中へ。先生の確認用番号はいつでも
       m.querySelector(".mbox").innerHTML = '<div class="h1">🔬 理科トラベル</div><p style="font-weight:800">理科トラベル・準備中</p><p class="hint">もうすぐ始まります。楽しみに待っていてね。</p><button class="btn gray" id="tvBack2">もどる</button>';
       m.querySelector("#tvBack2").onclick = close;
     };
