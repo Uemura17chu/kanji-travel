@@ -15,7 +15,7 @@
 .err{color:var(--ng);font-weight:800;min-height:22px}
 .who{text-align:right;color:var(--sub);font-weight:700;margin:4px 6px}
 .coin{border:none;cursor:pointer}
-.stimg{position:relative;width:100%;aspect-ratio:3/2;border-radius:14px;overflow:hidden;background:linear-gradient(135deg,#ffe9b8,#bfe1ff)}
+.stimg{position:relative;width:50%;margin:0 auto;aspect-ratio:3/2;border-radius:14px;overflow:hidden;background:linear-gradient(135deg,#ffe9b8,#bfe1ff)}
 .stimg img,.athumb img{width:100%;height:100%;object-fit:cover;display:block}
 .stimg .ph,.athumb .ph{display:none}
 .noimg .ph{display:flex!important;position:absolute;inset:0;align-items:center;justify-content:center;flex-direction:column;font-size:46px;text-align:center}
@@ -126,3 +126,9 @@ a.btn{text-align:center;text-decoration:none;box-sizing:border-box}
 .mbub.say{background:#fff;border:.35cqw solid #1d2433;border-radius:1.6em;box-shadow:0 .4cqw 0 rgba(0,0,0,.25)}
 .mbub.nar{background:#fff6c7;border:.3cqw solid #1d2433;border-radius:.3em;font-weight:600}
 .noimg .mbubs{display:none}
+/* 12/19 上村先生：トップの旅のカードは、絵（半分）と今のようすを横にならべて、むだなすき間をなくす。せまい画面ではたて */
+.card.trip{display:flex;gap:14px;align-items:center}
+.card.trip .stimg{width:50%;flex:0 0 50%;margin:0}
+.card.trip .tinfo{flex:1;min-width:0}
+.card.trip .tinfo .now{margin-top:0}
+@media (max-width:560px){.card.trip{display:block}.card.trip .stimg{width:100%;margin:0 0 6px}}

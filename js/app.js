@@ -229,9 +229,9 @@
     var left = nxt ? Math.max(0, Math.round((m[t.arrived + 1] - t.km) * 10) / 10) : 0;
     var rec = recommend(), num = KT.curNum();
     var h = bar("✍️ 漢字トラベル") + '<div class="who">' + esc(num) + '　' + esc(s.name) + (KT.isTester() ? '　<span class="chip">先生の確認用</span>' : '') + '</div>';
-    h += '<div class="card trip">' + imgTag(cur) + '<div class="now">いま：<b>' + esc(cur.name) + '</b>（' + (t.arrived) + '番目）</div>' +
+    h += '<div class="card trip">' + imgTag(cur) + '<div class="tinfo"><div class="now">いま：<b>' + esc(cur.name) + '</b>（' + (t.arrived) + '番目）</div>' +
       (nxt ? '<div class="prog"><div style="width:' + Math.max(0, Math.min(100, Math.round(100 * (t.km - m[t.arrived]) / Math.max(0.1, m[t.arrived + 1] - m[t.arrived])))) + '%"></div></div><div class="hint">次の「' + esc(nxt.name) + '」まで あと ' + left + 'km（あと' + Math.ceil(Math.round(left / KT.C.KM_PER_OK * 1000) / 1000) + '問正解）</div>' : '<div class="hint">ゴール！</div>') +
-      '<div class="hint">歩いた距離 ' + t.km + 'km　正解 ' + s.ok + '問</div><button class="btn gray small" id="info">この宿場のこと</button></div>';
+      '<div class="hint">歩いた距離 ' + t.km + 'km　正解 ' + s.ok + '問</div><button class="btn gray small" id="info">この宿場のこと</button></div></div>';   // 12/19 上村先生：絵は半分の大きさ、右に今の旅のようす（すき間をつくらない）
     var mp = (g === 1 && s.manga && s.manga["1"]) ? s.manga["1"].pend.length : 0;
     if (mp) h += '<button class="btn" id="mpend" style="background:#e0405a">📖 漫画のつづきを読む（' + mp + '話）</button>';
     h += '<button class="btn gold" id="rec">⭐ おすすめ：' + esc(unitName(rec)) + ' ' + esc(unitTitle(rec)) + '</button>';
