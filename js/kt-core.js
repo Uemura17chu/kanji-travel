@@ -67,15 +67,92 @@
   }
   var S = null;
   function load() { try { var x = JSON.parse(localStorage.getItem(KEY)); if (x && x.v === 1) return x; } catch (e) {} return null; }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); return true; } catch (e) {
+  /* 12/22 dot さんの指摘：2つの画面（タブ）で同じ記録を開き、それぞれで練習すると、古い画面の保存が、先に保存した正解記録を消してしまう。
+     → 保存のたびに版（rev）を1つ進める。保存する前に、保存されている版と、この画面が持っている版がちがえば（ほかの画面が先に保存した）、
+       この画面では保存しない（記録を消さない）。かわりに「開き直してください」の案内を出す。開き直すと、最新の記録から続けられる。
+       ほかの画面が保存したことは storage の知らせでもすぐ分かるので、そのときも案内を出す（古い画面で続けて練習しても、むだにならないように）。
+     ・rev がない今までの記録は 0 として同じに扱う（今までの記録・コイン・QRはそのまま）。新しく登録したときだけは、前の記録の上に作ってよい。 */
+  var stale = false, fresh = false, persisted = false;   // persisted：この画面の記録は、保存場所から読んだ／保存したことがある
+  function storedRaw() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
+  function isStale() {
+    if (stale) return true; if (!S || fresh) return false;
+    var st = null; try { st = JSON.parse(storedRaw()); } catch (e) {}
+    // 12/22 dot さん（7:0x）：ほかの画面で記録を消したあと、古い画面が保存すると消した記録が復活する → 記録がなくなっていたら、古い画面では保存しない
+    if (!st || st.v !== 1) { if (persisted) { stale = true; return true; } return false; }
+    if (st.id !== S.id || (+st.rev || 0) !== (+S.rev || 0)) { stale = true; return true; }
+    return false;
+  }
+  function staleNotice() {
+    if (typeof document === "undefined" || !document.body || document.getElementById("ktStale")) return;
+    var o = document.createElement("div"); o.id = "ktStale";
+    o.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(20,20,40,.72);display:flex;align-items:center;justify-content:center;padding:20px";
+    o.innerHTML = '<div style="background:#fff;border-radius:18px;max-width:420px;width:100%;padding:22px 20px;text-align:center;font-weight:800;line-height:1.7;color:#222">' +
+      '<div style="font-size:22px;margin-bottom:8px">🔄 開き直してください</div>' +
+      '<div style="font-size:17px">漢字トラベルを、べつの画面（タブ）でも使っています。<br>記録が消えないように、この画面では保存しません。<br>下のボタンで、最新の記録から続けよう。</div>' +
+      '<button id="ktStaleGo" style="margin-top:14px;font-size:19px;font-weight:900;padding:12px 26px;border:0;border-radius:999px;background:#2e7d32;color:#fff">開き直す</button></div>';
+    document.body.appendChild(o);
+    document.getElementById("ktStaleGo").onclick = function () { location.reload(); };
+  }
+  if (typeof window !== "undefined") window.addEventListener("storage", function (e) { if (S && (e.key === KEY || e.key === null) && isStale()) staleNotice(); });
+  function write0() { try { localStorage.setItem(KEY, JSON.stringify(S)); return true; } catch (e) {
       // いっぱいのときは、書いた字の画像を半分にして保存しなおす
       try { S.wall = S.wall.slice(0, 20); localStorage.setItem(KEY, JSON.stringify(S)); return true; } catch (e2) { return false; } } }
+  function save0() {
+    if (!S) return false;
+    if (isStale()) { staleNotice(); return false; }
+    var r0 = +S.rev || 0; S.rev = r0 + 1;
+    if (!write0()) { S.rev = r0; return false; }
+    fresh = false; persisted = true; return true;
+  }
+  // 保存のたびに、まだ単語トラベルへ送っていないコインを送る（12/22 上村先生「漢字トラベルのコインをつなぐ」）
+  function save() { var ok = save0(); if (ok) { try { sendCoins(); } catch (e) {} } return ok; }
+
+  /* ---------- 単語トラベルへコインを送る（理科・歴史トラベルと同じやり方） ----------
+     ・単語トラベルの記録（tangoTravel_v1）には書かない。localStorage "tt_kanji_log" に {w: "入学年-番号", q: 通し番号, b: コイン, t: 時刻} を足すだけ。
+       単語トラベルを開くと、同じ番号の分を1回だけポイント通帳（「漢字トラベル」）に入れる。
+     ・送った合計は S.coinSent。S.coins との差だけを送る。前からためていたコインも、最初の1回でまとめて送る（1件は2000まで、それより多いときは分ける）。
+     ・漢字トラベルの番号（入学年-番号）が、この iPad の単語トラベルの今の番号と同じときだけ送る。ちがうとき・単語トラベルに登録がないときは送らずに取っておく（あとで同じになったら送る）。
+     ・ログに書けたあとで、送った印（coinSent）の保存に失敗したら、書いた分をログから消してもとにもどす（二重に入らないように）。
+     ・先生がスマホの入口から入ったとき（kt_tp、先生専用の保存場所）は送らない。 */
+  var LOG = "tt_kanji_log", sending = false;
+  function tangoWho() { try { var t = JSON.parse(localStorage.getItem("tangoTravel_v1")); if (!t || t.v !== 1 || !t.entryYear || !t.nums) return "";
+      var g = gradeOf(t.entryYear), n = t.nums[g]; return n ? t.entryYear + "-" + n : ""; } catch (e) { return ""; } }
+  function myWho() { if (!S || !S.entryYear) return ""; var n = S.nums[gradeOf(S.entryYear)]; return n ? S.entryYear + "-" + n : ""; }
+  function coinsWaiting() { return S ? Math.max(0, Math.floor((+S.coins || 0) - (+S.coinSent || 0))) : 0; }
+  function coinLink() { var w = myWho(); return !!w && w === tangoWho() && KEY === "kanjiTravel_v1"; }
+  function sendCoins() {
+    if (sending || !S || KEY !== "kanjiTravel_v1") return 0;
+    if (isStale()) { staleNotice(); return 0; }   // 古い画面からは送らない
+    // 12/22 dot さんの指摘：同じ記録を2つのタブで開いていると、どちらも同じ「まだ送っていない分」を送ってしまう。
+    // → 送る前に、保存されている最新の「送った合計」を読みなおして大きいほうを使う。さらに、1件ごとに「この記録が送った合計（c）」と
+    //   記録の目じるし（r＝S.id）をつけ、単語トラベルは「今まで受けとった合計より大きい分」だけを足す（同じ分が2回届いても1回だけ）。
+    try { var st = JSON.parse(localStorage.getItem(KEY)); if (st && st.id === S.id) { if ((+st.coinSent || 0) > (+S.coinSent || 0)) S.coinSent = +st.coinSent; if ((+st.coinSeq || 0) > (+S.coinSeq || 0)) S.coinSeq = +st.coinSeq; } } catch (e) {}
+    var who = myWho(), n = coinsWaiting(); if (!who || n <= 0 || who !== tangoWho()) return 0;
+    var log; try { log = JSON.parse(localStorage.getItem(LOG)); } catch (e) { log = null; }
+    if (!Array.isArray(log)) log = [];
+    var maxq = +S.coinSeq || 0; log.forEach(function (e) { if (e && e.w === who && +e.q > maxq) maxq = +e.q; });
+    var qs = [], t0 = Date.now(), left = n;
+    var cum = +S.coinSent || 0;
+    while (left > 0) { var b = Math.min(2000, left); left -= b; cum += b; var q = maxq + qs.length + 1; qs.push(q); log.push({w: who, q: q, b: b, t: t0, r: S.id, c: cum}); }
+    if (log.length > 400) { var done = 0; try { var t = JSON.parse(localStorage.getItem("tangoTravel_v1")); if (t && t.kanji && t.kanji.w === who) done = +t.kanji.done || 0; } catch (e) {}
+      log = log.filter(function (e) { return !(e && e.w === who && +e.q <= done); }); }
+    try { localStorage.setItem(LOG, JSON.stringify(log)); } catch (e) { return 0; }
+    var prev = {sent: S.coinSent, seq: S.coinSeq};
+    S.coinSent = (+S.coinSent || 0) + n; S.coinSeq = qs[qs.length - 1];
+    sending = true; var ok = save0(); sending = false;
+    if (!ok) {
+      S.coinSent = prev.sent; S.coinSeq = prev.seq;
+      try { var l2 = JSON.parse(localStorage.getItem(LOG)); if (Array.isArray(l2)) localStorage.setItem(LOG, JSON.stringify(l2.filter(function (e) { return !(e && e.w === who && qs.indexOf(+e.q) >= 0); }))); } catch (e) {}
+      return 0;
+    }
+    return n;
+  }
   function get() {
-    if (!S) { S = load(); if (S && !S.id) { S.id = newId(); save(); } }   // 単語トラベルへコインを送るときの、この記録の目じるし
+    if (!S) { S = load(); if (S) persisted = true; if (S && !S.id) { S.id = newId(); fresh = true; save0(); } if (S) { try { sendCoins(); } catch (e) {} } }   // 開いたときも、まだ送っていない分を送る
     return S;
   }
   function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
-  function clearAll() { try { localStorage.removeItem(KEY); } catch (e) {} S = null; }
+  function clearAll() { try { localStorage.removeItem(KEY); } catch (e) {} S = null; stale = false; persisted = false; }
 
   function grade() { var s = get(); return s && s.entryYear ? gradeOf(s.entryYear) : 0; }
   function curNum() { var s = get(), g = grade(); return s && s.nums[g] ? s.nums[g] : ""; }
@@ -84,7 +161,7 @@
     var r = checkNumber(num); if (!r.ok) return r;
     name = String(name || "").trim();
     if (!name && C.TEST_NUMS.indexOf(r.num) < 0) return {ok: false, msg: "名前を入れてください"};
-    S = blank(); S.entryYear = entryYearFor(r.g); S.nums[r.g] = r.num; S.name = name || "先生（確認用）";
+    S = blank(); stale = false; fresh = true; S.entryYear = entryYearFor(r.g); S.nums[r.g] = r.num; S.name = name || "先生（確認用）";
     save(); return r;
   }
   function setGradeNumber(num) {
@@ -165,6 +242,6 @@
   function mastered(k) { var s = get(), x = s && s.kanji[k]; return !!x && x.o >= 3 && x.o > x.x; }
 
   window.KT = {C: C, KEY: KEY, today: today, parseYmd: parseYmd, jst: jst, checkNumber: checkNumber, gradeOf: gradeOf, entryYearFor: entryYearFor,
-    get: get, save: save, clearAll: clearAll, grade: grade, curNum: curNum, needNumber: needNumber, register: register, setGradeNumber: setGradeNumber,
+    get: get, save: save, sendCoins: sendCoins, isStale: isStale, coinsWaiting: coinsWaiting, coinLink: coinLink, clearAll: clearAll, grade: grade, curNum: curNum, needNumber: needNumber, register: register, setGradeNumber: setGradeNumber,
     isTester: isTester, lifecycle: lifecycle, quiet: quiet, vacation: vacation, record: record, addWall: addWall, mastered: mastered};
 })();

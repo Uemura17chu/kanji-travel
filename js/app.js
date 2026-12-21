@@ -30,10 +30,13 @@
     }); });
   })();
   function bookLesson(u) { return BOOKL.filter(function (L) { return L.u === u; })[0]; }
-  function unitName(u) { if (u < 0) return (kyuLevel(u) || {}).name + "の漢字"; if (u >= 1000) { var L = bookLesson(u); return L ? L.label : ""; } return "第" + u + "回"; }
+  function unitName(u) { if (u === KADAI_U) return "あなたの課題"; if (u < 0) return (kyuLevel(u) || {}).name + "の漢字"; if (u >= 1000) { var L = bookLesson(u); return L ? L.label : ""; } return "第" + u + "回"; }
   // 出題の分け方：1年は「教科書の単元別」から始めて、ボタンで「この本のカテゴリー別」に変えられる。2・3年は最初から本のカテゴリー別
   function viewMode() { var g = KT.grade() || 1, s = KT.get(); if (g >= 2) return "book"; return (s && s.view === "book") ? "book" : "text"; }
-  function unitItems(u) { return ITEMS.filter(function (x) { return x.u === u; }); }
+  function unitItems(u) {
+    if (u === KADAI_U) { var k = kadai(), want = {}; (k ? k.ks : "").split("").forEach(function (c) { want[c] = 1; }); return ITEMS.filter(function (x) { return want[x.k]; }); }
+    return ITEMS.filter(function (x) { return x.u === u; });
+  }
   function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
   // 語の後ろの送りがな（例：駆ける → ける）
   function tail(it) { var t = ""; for (var j = it.i + 1; j < it.w.length; j++) { var c = it.w[j]; if (c >= "ぁ" && c <= "ゖ") t += c; else break; } return t; }
@@ -107,11 +110,13 @@
   function bar(t, back) {
     var s = KT.get();
     return '<div class="bar">' + (back ? '<button class="back" id="bk">← もどる</button>' : '') + '<div class="t">' + t + '</div>' + '<button class="chip tango" id="travels">🧳 ほかのトラベルへ</button>' +
+      (s && s.entryYear ? '<button class="chip" id="meTop" style="background:#f07c12;color:#fff" title="あなたの課題をこれで克服！！">📊 あなたの課題をこれで克服！！</button>' : '') +   // 12/22 上村先生：コインのボタンの横（上のほう）にも
       (s ? '<button class="chip coin" id="coin" title="コイン">🪙 ' + s.coins + '</button>' : '') + '</div>';
   }
   function wire(back) {
     if ($("bk")) $("bk").onclick = back || home;
     if ($("coin")) $("coin").onclick = coinInfo;
+    if ($("meTop")) $("meTop").onclick = function () { meCheck(); };
     if ($("travels")) $("travels").onclick = travels;
   }
   // 12/19 上村先生：上のほうには「ほかのトラベルへ」1つだけ。押すと単語・英文法・理科が並ぶ（今いる漢字はのせない）
@@ -143,7 +148,8 @@
   function coinInfo() {
     var s = KT.get();
     modal('<div class="h1">🪙 コイン ' + s.coins + '</div><p>練習で正解1問 1コイン、いん石・もぐらたたきは正解1問 0.5コイン。漫画で字を書くと 1コイン（その話の1回目だけ）。</p>' +
-      '<p class="hint">漢字トラベルのコインは、ここにたまっていきます。単語トラベルのコインといっしょに使えるようにする準備をしています。使えるようになったら、たまった分は全部、単語トラベルに入ります。</p>' +
+      '<p class="hint">漢字トラベルでためたコインは、単語トラベルのポイントにも入ります（単語トラベルを開いたとき。ポイント通帳には「漢字トラベル」と出ます）。</p>' +
+      (KT.coinsWaiting() > 0 && !KT.coinLink() ? '<p class="hint" style="color:#b33">まだ単語トラベルに送っていないコインが ' + KT.coinsWaiting() + ' あります。単語トラベルと同じ番号で登録していると、送られます。</p>' : '') +
       '<a class="btn gold" href="' + TANGO_COIN_URL + '">単語トラベルのコイン交換所を開く</a>');
   }
   function phone() {
@@ -222,9 +228,10 @@
     }
     return list[0].u;
   }
-  function unitTitle(u) { if (u >= 1000) { var L = bookLesson(u); return L ? L.title : ""; } return G1.units[u - 1].title; }
+  function unitTitle(u) { if (u === KADAI_U) return "あと" + kadaiLeft() + "字"; if (u >= 1000) { var L = bookLesson(u); return L ? L.title : ""; } return G1.units[u - 1].title; }
   function home() {
     if (gradeClosed(KT.grade())) return closedScreen(KT.grade(), true);
+    setTimeout(function () { try { kadaiBonusCheck(); } catch (e) {} }, 300);
     var s = KT.get(), g = KT.grade() || 1, st = stops(g), t = trip(g), m = marks(g);
     var cur = st[t.arrived], nxt = st[t.arrived + 1];
     var left = nxt ? Math.max(0, Math.round((m[t.arrived + 1] - t.km) * 10) / 10) : 0;
@@ -236,6 +243,8 @@
     var mp = (g === 1 && s.manga && s.manga["1"]) ? s.manga["1"].pend.length : 0;
     if (mp) h += '<button class="btn" id="mpend" style="background:#e0405a">📖 漫画のつづきを読む（' + mp + '話）</button>';
     h += '<button class="btn gold" id="rec">⭐ おすすめ：' + esc(unitName(rec)) + ' ' + esc(unitTitle(rec)) + '</button>';
+    h += '<button class="btn" id="me" style="background:#f07c12">📊 あなたの課題をこれで克服！！</button>';   // 12/22 上村先生
+    h += kadaiCard();
     var vac = KT.vacation();
     if (vac) h += missionCard(vac);
     var lc = KT.lifecycle();
@@ -273,6 +282,8 @@
     if ($("mget")) $("mget").onclick = function () { missionGet(vac); home(); };
     if ($("mpend")) $("mpend").onclick = function () { var n = mstate().pend[0], e = MANGA.filter(function (x) { return x.n === n; })[0]; if (e) manga(e, home); };
     $("rec").onclick = function () { unit(rec); };
+    $("me").onclick = meCheck;
+    if ($("kadaiGo")) $("kadaiGo").onclick = function () { unit(KADAI_U); };
     Array.prototype.forEach.call(document.querySelectorAll(".unit"), function (b) { b.onclick = function () { unit(+b.getAttribute("data-u")); }; });
     if ($("vText")) $("vText").onclick = function () { s.view = "text"; KT.save(); home(); };
     if ($("vBook")) $("vBook").onclick = function () { s.view = "book"; KT.save(); home(); };
@@ -366,17 +377,161 @@
   }
 
   /* ---------- 回のページ ---------- */
+  /* ---------- あなたの課題（12/22 上村先生） ----------
+     「あなたの課題をこれで克服！！」の質問のあと、案内先（教科書の回・漢字の本・級別）から、まだ覚えていない字を集めて
+     約300字の「あなたの課題」を作る（得意な子も、苦手な子も）。課題の字を全部「覚えた」（3回以上正解）にしたら、1回だけ 1500コイン。
+     ふつうに自分で回や級を選んでやったときは出ない。課題の字は、どの練習で覚えても数える（覚えたかどうかは字ごとの記録）。
+     ・s.kadai = {ks: "課題の字", n: 字数, at: 日付, done: 0/1}。新しい課題にすると前の課題の進みは消える（字ごとの記録は消えない）。
+     ・ボーナスは課題ごとに1回。課題が100字より少ないとき（覚えていない字がもう少ないとき）はボーナスなし（すぐ終わる課題でもらえないように）。
+     ・「課題を練習する」は、課題の字だけを出す特別な回（番号 9999）。記録の回ごと（s.units）には 9999 として入るが、先生用QRは1〜36回だけなので入らない。
+     ・コインは保存のときに、いつもどおり単語トラベルへも送られる。保存に失敗したら、コインも印ももとにもどして、出さない。 */
+  var KADAI_BONUS = 1500, KADAI_N = 300, KADAI_MIN = 100, KADAI_U = 9999;
+  function kadai() { var s = KT.get(); return s && s.kadai && s.kadai.ks ? s.kadai : null; }
+  function kadaiLeft(k) { k = k || kadai(); return k ? k.ks.split("").filter(function (c) { return !KT.mastered(c); }).length : 0; }
+  // 12/22 上村先生：苦手な子は、超かんたんな字から。easy のときは、回・級の中で画数の少ない字から集める
+  function kadaiStrokes(c) { var r = (KanjiCanvas.refPatterns || []).filter(function (x) { return x[0] === c; })[0]; return r ? r[1] : 99; }
+  function kadaiMake(us, easy) {   // 案内先の回・課・級から、まだ覚えていない字を順に集める（同じ字は1回）
+    var seen = {}, out = [];
+    us.forEach(function (u) {
+      var ks = u < 0 ? (kyuLevel(u) || {kanji: ""}).kanji : u >= 1000 ? (bookLesson(u) || {kanji: ""}).kanji : (G1.units[u - 1] || {kanji: ""}).kanji;
+      var arr = ks.split(""); if (easy) arr = arr.map(function (c, i) { return [c, i]; }).sort(function (x, y) { return kadaiStrokes(x[0]) - kadaiStrokes(y[0]) || x[1] - y[1]; }).map(function (x) { return x[0]; });
+      arr.forEach(function (c) { if (out.length < KADAI_N && !seen[c] && !KT.mastered(c) && ITEMS.some(function (x) { return x.k === c; })) { seen[c] = 1; out.push(c); } });
+    });
+    return out.join("");
+  }
+  function kadaiCard() {   // ホームに出す、今の課題のようす
+    var k = kadai(); if (!k) return "";
+    if (k.done) return '<div style="background:#e9f8ee;border:2px solid #3bb36a;border-radius:14px;padding:10px 14px;margin:8px 0;font-weight:800">🎉 あなたの課題（' + k.n + '字）をやりきった！ 新しい課題は「あなたの課題をこれで克服！！」から</div>';
+    var left = kadaiLeft(k);
+    return '<button class="btn" id="kadaiGo" style="background:#fff3e3;color:#7a3b00;border:3px solid #f07c12">🔥 あなたの課題：あと <b style="font-size:24px">' + left + '</b> 字 ／ ' + k.n + '字' +
+      '<small style="display:block;font-size:14px;font-weight:700">' + (k.n >= KADAI_MIN ? '全部覚えたら ボーナス🪙' + KADAI_BONUS + '！' : 'のこりの字を覚えよう') + '　→ 課題の字を練習する</small></button>';
+  }
+  function kadaiBonusCheck() {
+    var s = KT.get(), k = kadai(); if (!s || !s.entryYear || !k || k.done || kadaiLeft(k) > 0) return;
+    var keep = {coins: s.coins, kadai: s.kadai}, bonus = k.n >= KADAI_MIN;
+    s.kadai = Object.assign({}, k, {done: 1, doneAt: KT.today()}); if (bonus) s.coins += KADAI_BONUS;
+    if (!KT.save()) { s.coins = keep.coins; s.kadai = keep.kadai; return; }
+    try { var kg = $("kadaiGo"); if (kg) kg.outerHTML = kadaiCard(); if ($("coin")) $("coin").textContent = "🪙 " + s.coins; } catch (e) {}
+    kadaiCelebrate(k.n, bonus);
+  }
+  /* コインがジャラジャラ落ちる＋ジャラジャラの音（約5秒）。12/22 上村先生「本当にジャラジャラ落として、音も5秒くらい」 */
+  function coinShower(o, sec) {
+    sec = sec || 5;
+    var st = document.createElement("style");
+    st.textContent = "@keyframes cfDrop{0%{transform:translate(0,-14vh) rotate(0)}85%{transform:translate(var(--dx),var(--y)) rotate(var(--r))}92%{transform:translate(var(--dx),calc(var(--y) - 3vh)) rotate(var(--r))}100%{transform:translate(var(--dx),var(--y)) rotate(var(--r))}}";
+    o.appendChild(st);
+    var n = 170;
+    for (var i = 0; i < n; i++) {
+      var e = document.createElement("div"); e.textContent = "🪙";
+      var dur = 0.9 + (i * 7 % 10) / 10, delay = (i / n) * (sec - 0.9) + (i * 13 % 7) / 20;
+      e.style.cssText = "position:absolute;top:0;left:" + ((i * 61) % 100) + "%;font-size:" + (30 + (i * 17) % 34) + "px;pointer-events:none;opacity:1;" +
+        "--dx:" + (((i * 29) % 21) - 10) + "vw;--y:" + (78 + (i * 7) % 18) + "vh;--r:" + ((i * 97) % 720 - 360) + "deg;" +
+        "transform:translate(0,-14vh);animation:cfDrop " + dur + "s cubic-bezier(.45,0,.9,.6) " + delay + "s forwards;filter:drop-shadow(0 2px 2px rgba(120,60,0,.45))";
+      o.appendChild(e);
+    }
+  }
+  // iPad では、音は指でさわったときに始めておかないと鳴らないので、さわるたびに音の準備をしておく（音は出さない）
+  document.addEventListener("pointerdown", function () { try { var A = window.AudioContext || window.webkitAudioContext; if (!A) return; coinJingle.ctx = coinJingle.ctx || new A(); if (coinJingle.ctx.state === "suspended") coinJingle.ctx.resume(); } catch (e) {} }, true);
+  function coinJingle(sec, ctx) {
+    sec = sec || 5;
+    try {
+      var A = window.AudioContext || window.webkitAudioContext; if (!A) return;
+      var c = ctx || coinJingle.ctx || (coinJingle.ctx = new A());
+      if (c.state === "suspended" && c.resume) c.resume();
+      var t0 = c.currentTime + 0.05, master = c.createGain(); master.gain.value = 0.9; master.connect(c.destination);
+      var len = Math.floor(c.sampleRate * 0.05), nb = c.createBuffer(1, len, c.sampleRate), d = nb.getChannelData(0);
+      for (var j = 0; j < len; j++) d[j] = (Math.random() * 2 - 1) * Math.pow(1 - j / len, 3);
+      var count = Math.round(sec * 26);
+      for (var i = 0; i < count; i++) {
+        var t = t0 + Math.pow(Math.random(), 1.15) * sec * 0.97, f = 2300 + Math.random() * 3200, v = 0.05 + Math.random() * 0.07;
+        [1, 1.51, 2.27].forEach(function (m, k) {
+          var os = c.createOscillator(), g = c.createGain();
+          os.type = k ? "sine" : "triangle"; os.frequency.value = f * m;
+          g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v / (k + 1), t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09 + Math.random() * 0.12);
+          os.connect(g); g.connect(master); os.start(t); os.stop(t + 0.25);
+        });
+        if (i % 2 === 0) {
+          var ns = c.createBufferSource(), hp = c.createBiquadFilter(), ng = c.createGain();
+          ns.buffer = nb; hp.type = "highpass"; hp.frequency.value = 3500 + Math.random() * 2500; ng.gain.value = 0.12 + Math.random() * 0.1;
+          ns.connect(hp); hp.connect(ng); ng.connect(master); ns.start(t);
+        }
+      }
+      master.gain.setValueAtTime(0.9, t0 + sec - 0.6); master.gain.linearRampToValueAtTime(0.0001, t0 + sec + 0.3);
+    } catch (e) {}
+  }
+  // 課題をやりきったときの、すごい画面（12/22 上村先生「全部こなした時に、すごい画面になる」）
+  function kadaiCelebrate(n, bonus) {
+    var o = document.createElement("div");
+    o.setAttribute("role", "alertdialog");
+    o.style.cssText = "position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;overflow:hidden;background:radial-gradient(circle at 50% 40%,#fff6c9 0%,#ffb347 45%,#f07c12 75%,#b54a00 100%)";
+    var st = document.createElement("style");
+    st.textContent = "@keyframes ktFall{0%{transform:translateY(-12vh) rotate(0)}100%{transform:translateY(112vh) rotate(720deg)}}" +
+      "@keyframes ktPop{0%{transform:scale(.2);opacity:0}60%{transform:scale(1.12);opacity:1}100%{transform:scale(1)}}" +
+      "@keyframes ktGlow{0%,100%{text-shadow:0 0 18px #fff,0 0 40px #ffd700}50%{text-shadow:0 0 30px #fff,0 0 80px #ffea00}}" +
+      "@keyframes ktSpin{to{transform:rotate(360deg)}}";
+    o.appendChild(st);
+    var ray = document.createElement("div");
+    ray.style.cssText = "position:absolute;width:180vmax;height:180vmax;left:50%;top:45%;margin:-90vmax 0 0 -90vmax;background:repeating-conic-gradient(rgba(255,255,255,.28) 0 10deg,transparent 10deg 20deg);animation:ktSpin 14s linear infinite";
+    o.appendChild(ray);
+    var bits = ["🎉", "🪙", "⭐", "✨", "🎊", "🏆", "💮"];
+    for (var i = 0; i < 46; i++) {
+      var e = document.createElement("div"); e.textContent = bits[i % bits.length];
+      e.style.cssText = "position:absolute;top:0;left:" + (i * 37 % 100) + "%;font-size:" + (26 + (i * 13) % 30) + "px;animation:ktFall " + (2.6 + (i % 7) * 0.5) + "s linear " + ((i % 11) * 0.25) + "s infinite;pointer-events:none";
+      o.appendChild(e);
+    }
+    var c = document.createElement("div");
+    c.style.cssText = "position:relative;z-index:2;text-align:center;color:#fff;padding:24px;animation:ktPop .9s ease-out both;max-width:92vw";
+    c.innerHTML = '<div style="font-size:92px;line-height:1">🏆</div>' +
+      '<div style="font-size:40px;font-weight:900;margin:8px 0;animation:ktGlow 1.6s ease-in-out infinite;color:#8a2a00">課題、ぜんぶ克服！！</div>' +
+      '<div style="font-size:22px;font-weight:800;color:#5a2500;background:rgba(255,255,255,.85);border-radius:14px;padding:8px 14px;display:inline-block">' + n + '字を、ぜんぶ「覚えた」にしたよ。すごい！</div>' +
+      (bonus ? '<div style="font-size:64px;font-weight:900;margin:14px 0 4px;color:#8a2a00;animation:ktGlow 1.2s ease-in-out infinite">🪙 +' + KADAI_BONUS + '</div>' +
+        '<div style="font-size:18px;font-weight:800;color:#5a2500;background:rgba(255,255,255,.85);border-radius:12px;padding:6px 12px;display:inline-block">課題をやりきったボーナス！ 単語トラベルのポイントにも入ります</div>' : '') +
+      '<button class="btn gold" id="ktCelOk" style="margin-top:18px;font-size:22px;max-width:360px">やったね！ とじる</button>';
+    o.appendChild(c);
+    coinShower(o, 5);
+    document.body.appendChild(o);
+    coinJingle(5);
+    o.querySelector("#ktCelOk").onclick = function () { o.remove(); };
+  }
+  function kadaiSet(ks) {
+    var s = KT.get(); if (!s || !s.entryYear || !ks) return false;
+    var keep = s.kadai; s.kadai = {ks: ks, n: ks.length, at: KT.today(), done: 0};
+    if (!KT.save()) { s.kadai = keep; return false; }
+    return true;
+  }
+  // 案内の画面：これとこれとこれ（案内先）＋「この課題にする」
+  function kadaiOffer(us, easy) {
+    var ks = kadaiMake(us, easy), n = ks.length, cur = kadai();
+    var h = '<div style="background:linear-gradient(135deg,#fff3c4,#ffd56b);border:3px solid #f07c12;border-radius:16px;padding:14px 16px;margin:12px 0;text-align:center">' +
+      '<div style="font-size:22px;font-weight:900;line-height:1.5">🔥 あなたの課題：上のところから、まだ覚えていない字 <span style="font-size:30px">' + n + '</span>字</div>' +
+      (n ? '<div style="font-size:16px;font-weight:800;margin-top:6px;background:rgba(255,255,255,.8);border-radius:10px;padding:6px 8px">⏱ 個人差はありますが、この課題を克服するのに、全部で <b style="font-size:20px;color:#c0392b">約' + Math.max(1, Math.round(n * 3 * 20 / 3600)) + '時間</b>（1字を3回正しく書く・1問20秒ほど）。1日20分なら、約' + Math.max(1, Math.ceil(n * 3 * 20 / 1200)) + '日。</div>' : '') +
+      (n >= KADAI_MIN ? '<div style="font-size:20px;font-weight:900;margin-top:4px">ぜんぶ「覚えた」にしたら、ボーナス <span style="font-size:28px">🪙' + KADAI_BONUS + '</span> コイン！</div>' +
+        '<div style="font-size:15px;font-weight:700;margin-top:6px">「覚えた」は、その字を3回以上正しく答えたとき。1問ずつのコインとは別に、1回だけもらえます。コインは単語トラベルのポイントにも入ります。</div>' :
+        '<div style="font-size:16px;font-weight:700;margin-top:6px">' + (n ? 'もう少しで全部だね！（100字より少ない課題は、ボーナスはありません）' : 'ここの字は、もう全部覚えています。すごい！') + '</div>') +
+      (n ? '<button class="btn" id="kadaiSet" style="background:#f07c12;font-size:20px;margin-top:10px">🔥 この課題にする</button>' : '') + '</div>';
+    setTimeout(function () {
+      if (!$("kadaiSet")) return;
+      $("kadaiSet").onclick = function () {
+        if (cur && !cur.done && kadaiLeft(cur) > 0 && !confirm("今の課題（あと" + kadaiLeft(cur) + "字）をやめて、新しい課題にしますか？\n（覚えた字の記録は消えません）")) return;
+        if (!kadaiSet(ks)) return modal("<p>保存できませんでした。もう一度ためしてね。</p>");
+        unit(KADAI_U);
+      };
+    }, 0);
+    return h;
+  }
   function unit(u) {
-    var L = u < 0 ? kyuLevel(u) : null, B = u >= 1000 ? bookLesson(u) : null;
-    var un = L ? {big: "🏅 級別漢字チャレンジ", title: L.name + "の漢字（" + L.kanji.length + "字）", kanji: L.kanji} : B ? {big: "📗 " + B.sec + "　" + B.label, title: B.title, kanji: B.kanji} : G1.units[u - 1], ks = un.kanji.split(""), q = KT.quiet();
+    if (u === KADAI_U && !kadai()) return home();
+    var L = u < 0 ? kyuLevel(u) : null, B = u >= 1000 && u !== KADAI_U ? bookLesson(u) : null, KD = u === KADAI_U ? kadai() : null;
+    var un = KD ? {big: "🔥 あなたの課題", title: "課題の字（" + KD.n + "字）", kanji: KD.ks} : L ? {big: "🏅 級別漢字チャレンジ", title: L.name + "の漢字（" + L.kanji.length + "字）", kanji: L.kanji} : B ? {big: "📗 " + B.sec + "　" + B.label, title: B.title, kanji: B.kanji} : G1.units[u - 1], ks = un.kanji.split(""), q = KT.quiet();
     var h = bar(unitName(u), true) + '<div class="card"><div class="hint">' + esc(un.big) + '</div><div class="h1">' + esc(un.title) + '</div>' +
+      (KD ? kadaiCard().replace('id="kadaiGo"', 'id="kadaiGo" disabled') : '') +
       (function () { var mm = ks.filter(KT.mastered).length; return '<div class="prog"><div style="width:' + Math.round(100 * mm / ks.length) + '%"></div></div><p class="hint">この中の漢字 ' + ks.length + '字のうち、覚えた字 ' + mm + '字（3回以上正解すると「覚えた」になります）。どの字が出るかは、練習を始めてからのお楽しみ。</p>'; })() + '</div>' +
       '<div class="modes"><button class="mode" data-m="write">✍️<b>書く</b><small>読みを見て、指で書く</small></button>' +
       '<button class="mode" data-m="read">⌨️<b>読む</b><small>キーボードで読みを打つ</small></button>' +
       '<button class="mode" data-m="readhand">✍️<b>読む（手書き）</b><small>ひらがなを指で書く</small></button>' +
       '<button class="mode' + (q ? ' lock' : '') + '" data-m="meteor">☄️<b>いん石</b><small>正しい読みでいん石をこわす</small></button>' +
       '<button class="mode' + (q ? ' lock' : '') + '" data-m="mole">🐹<b>もぐらたたき</b><small>読みに合う漢字をたたく</small></button></div>';
-    app.innerHTML = h; wire(u < 0 ? kyuHome : home);
+    app.innerHTML = h; wire(u < 0 && u !== KADAI_U ? kyuHome : home);
     Array.prototype.forEach.call(document.querySelectorAll(".mode"), function (b) {
       b.onclick = function () {
         var m = b.getAttribute("data-m");
@@ -395,6 +550,7 @@
       '<div class="rlist">' + log.map(function (x) { return '<div class="' + (x.ok ? "o" : "x") + '">' + (x.ok ? "⭕" : "✖") + ' ' + esc(x.it.w) + '（' + esc(x.it.y) + '）</div>'; }).join("") + '</div></div>' +
       '<button class="btn" id="again">もう一度</button><button class="btn gray" id="back">' + esc(unitName(u)) + 'にもどる</button>';
     app.innerHTML = h; wire(function () { unit(u); });
+    try { kadaiBonusCheck(); } catch (e) {}
     $("again").onclick = again; $("back").onclick = function () { unit(u); };
     var got = [], t = trip(KT.grade() || 1);
     log.forEach(function (x) { if (x.got && !x.shown) got = got.concat(x.got); });
@@ -405,6 +561,113 @@
     var g = KT.grade() || 1, s = stops(g)[list[i]];
     var title = s.kind === "goal" ? "🏁 ゴール！" : s.kind === "ending" ? "🌅 旅のおわり" : s.boat ? "⛵ 船に乗った！" : "🏯 着いた！";
     modal('<div class="h1">' + title + '</div>' + imgTag(s) + stationInfo(s), function () { arrive(list, i + 1, fin); });
+  }
+
+  /* ---------- あなたの課題をこれで克服！！（12/22 上村先生） ----------
+     今の記録から自分のようすを見せ、いくつか質問して、合うところ（教科書の回・級別漢字）へ案内する。
+     ・記録は読むだけ。何も保存しない（記録・コイン・成績・先生用QR・単語トラベルの成績QR／引っ越しQRには触れない）。
+     ・級と学年の対応は、日本漢字能力検定協会「各級の程度」による：10級＝小学校1年生修了程度、9級＝2年、8級＝3年、7級＝4年、
+       6級＝5年、5級＝6年修了程度、4級＝中学校在学程度、3級＝中学校卒業程度（https://www.kanken.or.jp/kanken/outline/degree.html）。 */
+  var ME_KYU = {1: -10, 2: -9, 3: -8, 4: -7, 5: -6, 6: -5};
+  function meBig(t) { return '<p style="font-size:21px;font-weight:800;line-height:1.6;margin:6px 0 12px">' + t + '</p>'; }
+  function meGo(u, label, sub) {
+    return '<button class="btn gold meGo" data-u="' + u + '" style="font-size:19px">' + label + (sub ? '<small style="display:block;font-size:14px;font-weight:700;opacity:.85">' + sub + '</small>' : '') + '</button>';
+  }
+  function meUs(h) { var us = [], re = /class="btn gold meGo" data-u="(-?\d+)"/g, m; while ((m = re.exec(h))) us.push(+m[1]); return us; }
+  function meWire(back) {
+    wire(back);
+    Array.prototype.forEach.call(document.querySelectorAll(".meGo"), function (b) { b.onclick = function () { var u = +b.getAttribute("data-u"); unit(u); }; });
+  }
+  function meTextRec() {   // 教科書の単元別で、まだ8割覚えていない最初の回（本のカテゴリー別にしていても、教科書の回をすすめる）
+    for (var i = 0; i < G1.units.length; i++) { var ks = G1.units[i].kanji.split(""); if (ks.filter(KT.mastered).length < ks.length * 0.8) return G1.units[i].n; }
+    return G1.units[G1.units.length - 1].n;
+  }
+  function meStatus() {
+    var s = KT.get(), g = KT.grade() || 1;
+    var ks = G1.units.map(function (un) { return un.kanji; }).join("").split(""), mm = ks.filter(KT.mastered).length;
+    var days = Object.keys(s.days || {}).filter(function (d) { return s.days[d] && s.days[d].o > 0; }).length;
+    var h = '<div class="card"><div class="h1">📊 今の自分</div>';
+    if (g === 1) h += '<p style="font-size:19px;margin:4px 0">1年の教科書の漢字：<b style="font-size:26px">' + mm + '</b> / ' + ks.length + '字 覚えた</p>' +
+      '<div class="prog"><div style="width:' + Math.round(100 * mm / ks.length) + '%"></div></div>';
+    h += '<p style="font-size:17px;margin:8px 0">正解 <b>' + s.ok + '</b>問　まちがい <b>' + s.ng + '</b>問　練習した日 <b>' + days + '</b>日</p>';
+    var miss = (s.miss || []).slice(0, 10);
+    h += '<p style="font-size:17px;margin:8px 0">最近まちがえた字：' + (miss.length ? '<span style="font-size:28px;letter-spacing:.12em">' + esc(miss.join("")) + '</span>' : 'まだありません') + '</p>';
+    if (g === 1) {   // 回ごとの進み（覚えた字の数）。手をつけた回だけ出す
+      var rows = G1.units.filter(function (un) { return (s.units[un.n] && (s.units[un.n].o || s.units[un.n].x)) || un.kanji.split("").some(KT.mastered); });
+      if (rows.length) {
+        h += '<div class="sec" style="margin-top:6px">回ごとの進み</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px">';
+        rows.forEach(function (un) { var k = un.kanji.split(""), m = k.filter(KT.mastered).length;
+          h += '<div style="background:#f4f7fb;border-radius:10px;padding:6px 10px;font-size:15px"><b>第' + un.n + '回</b> ' + m + '/' + k.length + '<div class="prog"><div style="width:' + Math.round(100 * m / k.length) + '%"></div></div></div>'; });
+        h += '</div>';
+      } else h += '<p class="hint">まだ練習した回はありません。</p>';
+    }
+    return h + '</div>';
+  }
+  function meCheck() {
+    app.innerHTML = bar("📊 あなたの課題をこれで克服！！", true) + meStatus() +
+      '<div class="card">' + meBig("しつもん①　あなたは、漢字が得意ですか？ 苦手ですか？") +
+      '<button class="btn" id="meGood" style="font-size:20px">😊 得意</button><button class="btn gray" id="meBad" style="font-size:20px">😣 苦手</button></div>';
+    wire(home);
+    $("meGood").onclick = meGood; $("meBad").onclick = meBad;
+  }
+  function meBookRec() {   // 漢字の本で、まだ8割覚えていない最初の課（もう覚えたところは飛ばす）
+    var L = []; (window.KT_BOOK || []).forEach(function (bk) { (bk.lessons || []).forEach(function (l) { L.push(l); }); });
+    for (var i = 0; i < L.length; i++) { var ks = L[i].kanji.split(""); if (ks.filter(KT.mastered).length < ks.length * 0.8) return L[i]; }
+    return L.length ? L[L.length - 1] : null;
+  }
+  function meBookBtn() { var l = meBookRec(); return l ? meGo(l.u, "📗 漢字の本：" + esc(l.label || "") + " " + esc(l.title), "まだ覚えていない字が多いところから") : ""; }
+  function meKyuBtn(k) { return meGo(-k, "🏅 級別漢字チャレンジ " + k + "級", (k === 4 ? "中学校在学程度" : "中学校卒業程度") + "（漢検の目安）"); }
+  // 12/22 上村先生：中1は4級。中2（中3も）は、9割以上できるなら3級、そこまでできないなら4級。
+  //   どのボタンも、練習ではまだ覚えていない字から先に出る（覚えた字は後回し）。教科書・漢字の本は、まだ8割覚えていない最初の回・課へ。
+  function meGood() {
+    var g = KT.grade() || 1;
+    app.innerHTML = bar("📊 あなたの課題をこれで克服！！", true) + '<div class="card">' +
+      meBig(g === 1 ? "しつもん②　教科書の漢字の8割（10字のうち8字）以上を、書けますか？" : "しつもん②　中学校で習う漢字の9割（10字のうち9字）以上を、書けますか？") +
+      '<button class="btn" id="meYes" style="font-size:20px">✍️ 書ける</button><button class="btn gray" id="meNo" style="font-size:20px">🤔 そこまでは書けない</button></div>';
+    wire(meCheck);
+    $("meYes").onclick = function () {
+      var h = bar("📊 あなたにおすすめ", true) + '<div class="card">';
+      if (g === 1) {
+        var rec = meTextRec();
+        h += meBig("すごい！ どれからやるか、自分でえらぼう。");
+        if (rec) h += meGo(rec, "📘 教科書：今習っているところ　" + esc(unitName(rec)), esc(unitTitle(rec)));
+        h += meBookBtn() + meKyuBtn(4);
+      } else {
+        h += meBig("すごい！ 中学校卒業レベルの3級にチャレンジしよう。");
+        h += meKyuBtn(3) + meBookBtn();
+      }
+      app.innerHTML = h + kadaiOffer(meUs(h)) + '</div>'; meWire(meGood);
+    };
+    $("meNo").onclick = function () {
+      var h = bar("📊 あなたにおすすめ", true) + '<div class="card">';
+      if (g === 1) {
+        h += meBig("だいじょうぶ。教科書のいちばん最初から、1回ずつ進めよう。1回は11字くらいです。");
+        h += meGo(1, "📘 教科書：第1回から始める", esc(G1.units[0].title)) + meBookBtn() + meKyuBtn(4);
+      } else {
+        h += meBig("だいじょうぶ。中学校の漢字（4級）から、少しずつ進めよう。");
+        h += meKyuBtn(4) + meBookBtn();
+      }
+      app.innerHTML = h + kadaiOffer(meUs(h)) + '</div>'; meWire(meGood);
+    };
+  }
+  function meBad() {
+    var h = bar("📊 あなたの課題をこれで克服！！", true) + '<div class="card">' + meBig("しつもん②　小学校の何年生くらいの漢字が苦手ですか？") +
+      '<div class="homegrid2">';
+    [1, 2, 3, 4, 5, 6].forEach(function (y) { h += '<button class="btn gray meY" data-y="' + y + '" style="font-size:20px">小学' + y + '年</button>'; });
+    app.innerHTML = h + '</div></div>'; wire(meCheck);
+    Array.prototype.forEach.call(document.querySelectorAll(".meY"), function (b) { b.onclick = function () {
+      var y = +b.getAttribute("data-y"), u = ME_KYU[y], L = kyuLevel(u);
+      var hh = bar("📊 あなたにおすすめ", true) + '<div class="card">';
+      if (L) {
+        hh += meBig("小学" + y + "年生の漢字は、級別漢字チャレンジの「" + esc(L.name) + "」に入っています。ここから、ゆっくりやり直そう。できたら、次の級へ進もう。");
+        hh += meGo(u, "🏅 級別漢字チャレンジ " + esc(L.name), "小学校" + y + "年生修了程度（漢検の目安）・" + L.kanji.length + "字");
+      } else {
+        hh += meBig("ごめんね、その級はまだありません。級別漢字チャレンジから、近い級をえらんでね。");
+        hh += '<button class="btn gold" id="meKyu">🏅 級別漢字チャレンジ</button>';
+      }
+      app.innerHTML = hh + kadaiOffer(meUs(hh).concat([-9, -8, -7, -6, -5, -4].filter(function (x) { return x > u; })), true) + '</div>'; meWire(meBad);   // 苦手な子も約300字：選んだ級のあと、次の級へつづけて集める
+      if ($("meKyu")) $("meKyu").onclick = kyuHome;
+    }; });
   }
 
   /* ---------- 級別漢字チャレンジ（級ごとの漢字を、書く・読むで練習） ---------- */
@@ -665,7 +928,7 @@
       '<div class="pad" id="pad"></div><div class="hint center">正しく書けたら、自動で⭕になるよ</div><div class="cand" id="cand"></div><div class="res" id="res"></div>' +
       '<div class="row" style="justify-content:center"><button class="btn gray small" style="width:auto;padding:11px 22px" id="undo">↩ 1画もどす</button>' +
       '<button class="btn gray small" style="width:auto;padding:11px 22px" id="clr">🧽 ぜんぶ消す</button></div>' +
-      '<button class="btn" id="go">書けたけど⭕にならないとき → こたえる</button><button class="btn gray small" id="skip">わからない（答えを見る）</button></div>';
+      '<button class="btn" id="go">書けたけど⭕にならないとき → こたえる</button><button class="btn gray small" id="skip">こたえを見る</button></div>';
     wire(function () { unit(u); });
     var pad = $("pad"), w = Math.round(pad.getBoundingClientRect().width) || 300;
     pad.innerHTML = '<canvas id="kc" width="' + w + '" height="' + w + '"></canvas>';
@@ -687,12 +950,96 @@
       if (got.length) setTimeout(function () { showArrivals(got); }, 700);   // 練習の途中でも、着いた瞬間に漫画が出る
       $("res").className = "res " + (ok ? "ok" : "ng");
       $("res").innerHTML = ok ? "⭕ せいかい！「" + esc(it.w) + "」" : "正しい字は「<span class='bigk'>" + esc(it.k) + "</span>」（" + esc(it.w) + "）";
-      $("go").textContent = "つぎへ"; $("go").onclick = function () { writeQ(u, set, i + 1, log); };
       $("skip").classList.add("hide");
+      if (!ok) return practice(it, function () { writeQ(u, set, i + 1, log); });   // まちがえた・わからないときは、練習してから次へ（12/22 上村先生）
+      $("go").textContent = "つぎへ"; $("go").onclick = function () { writeQ(u, set, i + 1, log); };
     }
     $("go").onclick = function () { judge(false); };
     $("skip").onclick = function () { judge(true); };
     onStrokeEnd("kc", function () { if (!done && kanjiAutoOK("kc", it.k)) judge(false); });
+  }
+  /* ---------- まちがえたときの練習（12/22 上村先生） ----------
+     まちがえた・「こたえを見る」のときは、すぐ次へは行かない。
+     ①うすい字をなぞる → ②「3回、自分で書きましょう」：うすい字なしで3回書く。正しく書けたら「正しいです」（「せいかい」とは言わない）。
+     3回正しく書けたら「つぎへ」が出る（練習しないと進めない）。
+     ・正しいかどうかは、いつもの手書きの判定で自動で調べる（1画ごと、または「書けた」ボタン）。
+     ・判定がうまく読み取れないとき：同じ1回のうちに2回続けて⭕にならず、画数が手本と同じときだけ、
+       見本の字と自分の字を並べて見せ、「正しく書けた／もう一度書く」を自分で選ばせる（画数がちがうときは出さない＝ずるができないように）。
+       このボタンで「正しく書けた」にできるのは、1つの練習で1回まで。
+     ・練習の字は記録・コイン・距離には入れない（最初の1回のまちがいだけを、今までどおり記録する）。 */
+  function strokeNeed(k) {
+    var ns = (KanjiCanvas.refPatterns || []).filter(function (r) { return r[0] === k; }).map(function (r) { return r[1]; });
+    return ns.length ? ns : null;
+  }
+  function writtenRight(id, k) {
+    if (kanjiAutoOK(id, k)) return true;
+    var cands = String(KanjiCanvas.recognize(id) || "").trim().split(/\s+/).filter(Boolean);
+    var r = cands.indexOf(k); return r >= 0 && r < 3;   // 書く問題と同じ：候補の上位3つに入れば正しい
+  }
+  function practice(it, next) {
+    var stage = 0, count = 0, fails = 0, busy = false, selfUsed = false;   // selfUsed：「正しく書けた」ボタンは3回のうち1回まで（12/22 上村さん）   // stage 0＝なぞる、1＝自分で書く
+    var pad = $("pad"); pad.style.position = "relative";
+    var gh = document.createElement("div"); gh.id = "pghost";
+    gh.style.cssText = "position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;color:rgba(0,0,0,.13);font-family:'Klee One','UD デジタル 教科書体 N-R','Hiragino Mincho ProN',serif;line-height:1";
+    gh.style.fontSize = Math.round((pad.getBoundingClientRect().width || 300) * 0.78) + "px"; gh.textContent = it.k;
+    pad.insertBefore(gh, pad.firstChild);
+    var box = document.createElement("div"); box.id = "prac"; box.className = "res"; box.style.fontSize = "18px";
+    $("res").parentNode.insertBefore(box, $("res").nextSibling);
+    var chk = document.createElement("div"); chk.id = "pchk"; chk.className = "hide";
+    box.parentNode.insertBefore(chk, box.nextSibling);
+    KanjiCanvas.erase("kc"); if ($("cand")) $("cand").textContent = "";
+    function say(t, cls) { box.className = "res " + (cls || ""); box.innerHTML = t; }
+    function dots() { var d = ""; for (var j = 0; j < 3; j++) d += j < count ? "⭕" : "⚪"; return " " + d; }
+    function intro() { say(stage === 0 ? "✏️ うすい字をなぞって、書いてみよう" : "✏️ 3回、自分で書きましょう" + dots()); }
+    intro();
+    $("go").textContent = "書けた（たしかめる）";
+    function good() {
+      fails = 0; chk.className = "hide"; chk.innerHTML = "";
+      if (stage === 0) {
+        stage = 1; gh.textContent = ""; KanjiCanvas.erase("kc");
+        say("なぞれたね。こんどは、うすい字なしで、3回、自分で書きましょう" + dots(), "ok"); return;
+      }
+      count++; busy = true;
+      say("正しいです" + dots(), "ok");
+      setTimeout(function () {
+        busy = false; if (!$("kc")) return;
+        KanjiCanvas.erase("kc");
+        if (count >= 3) {
+          say("3回、正しく書けました" + dots(), "ok");
+          $("undo").classList.add("hide"); $("clr").classList.add("hide");
+          $("go").textContent = "つぎへ"; $("go").onclick = next; return;
+        }
+        intro();
+      }, 800);
+    }
+    function selfCheck() {   // 判定が読み取れないときだけ：見本と自分の字を並べて、自分でたしかめる
+      var img = small($("kc"));
+      chk.className = "card"; chk.style.cssText = "margin:10px 0;padding:12px;text-align:center";
+      chk.innerHTML = '<div class="hint">うまく読み取れないみたい。見本と、きみの字をくらべてみよう</div>' +
+        '<div style="display:flex;justify-content:center;gap:24px;align-items:center;margin:8px 0">' +
+        '<div><div class="hint">見本</div><div class="bigk" style="font-size:72px;line-height:96px">' + esc(it.k) + '</div></div>' +
+        '<div><div class="hint">きみの字</div><img src="' + img + '" style="width:96px;height:96px;border:1px solid #ccc;border-radius:8px"></div></div>' +
+        '<button class="btn" id="pyes">正しく書けた</button><button class="btn gray small" id="pno">もう一度書く</button>';
+      $("pyes").onclick = function () { selfUsed = true; good(); };
+      $("pno").onclick = function () { chk.className = "hide"; chk.innerHTML = ""; KanjiCanvas.erase("kc"); fails = 0; intro(); };
+    }
+    function check(byButton) {
+      if (busy || count >= 3 || !$("kc")) return;
+      var pat = KanjiCanvas["recordedPattern_kc"] || [];
+      if (!pat.length) { if (byButton) say("まだ書いていないよ", "ng"); return; }
+      if (byButton ? writtenRight("kc", it.k) : kanjiAutoOK("kc", it.k)) return good();
+      if (!byButton) return;   // 1画ごとの自動チェックでは×にしない（書いている途中かもしれないので）
+      fails++;
+      var need = strokeNeed(it.k), n = strokesOf("kc");
+      var sameStrokes = !need || need.indexOf(n) >= 0;
+      if (fails >= 2 && sameStrokes && !selfUsed) return selfCheck();
+      KanjiCanvas.erase("kc");
+      say((stage === 0 ? "もう一度、うすい字をていねいになぞろう" : "もう一度、書いてみよう" + dots()) +
+        (need && !sameStrokes ? "<br><span class='hint'>「" + esc(it.k) + "」は " + need[0] + "画だよ</span>" : ""), "ng");
+    }
+    $("go").onclick = function () { check(true); };
+    onStrokeEnd("kc", function () { check(false); });
+    $("clr").onclick = function () { KanjiCanvas.erase("kc"); };
   }
   function small(cv) {   // 書いた字を小さな画像にする（書いた字の一覧用）
     try { var c = document.createElement("canvas"); c.width = c.height = 96; var x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 96, 96); x.drawImage(cv, 0, 0, 96, 96); return c.toDataURL("image/png"); } catch (e) { return ""; }
