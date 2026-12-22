@@ -127,7 +127,10 @@
     m.innerHTML = '<div class="mbox"><div class="h1">🧳 ほかのトラベル</div>' +
       '<a class="btn gold linkbtn" href="' + TANGO_URL + '">✈️ 単語トラベル</a>' +
       '<a class="btn linkbtn" style="background:#2f7fd8;color:#fff" href="' + GRAM_URL + '">📘 英文法トラベル</a>' +
-      '<button class="btn" id="tvRika" style="background:#2f9e62;color:#fff">🔬 理科トラベル<small style="display:block;font-size:13px;opacity:.9">' + (KT.isTester() ? "先生の確認用：中を見る" : RIKA_OPEN ? "第1話がはじまったよ" : "準備中") + '</small></button>' +
+      '<button class="btn" id="tvRika" style="background:#2f9e62;color:#fff">🔬 理科トラベル' + (KT.isTester() ? '<small style="display:block;font-size:13px;opacity:.9">先生の確認用：中を見る</small>' : RIKA_OPEN ? '' : '<small style="display:block;font-size:13px;opacity:.9">準備中</small>') + '</button>' +   // 12/22 上村先生：「第1話がはじまったよ」はいらない
+      // 12/22 上村先生：ほかのトラベルが3つしか出なかった → 歴史・地理・公民も（単語トラベルの「ほかのトラベル」と同じ並び）
+      [["🏺 歴史トラベル", "https://uemura17chu.github.io/rekishi-travel/", "#8a2a3a"], ["🗺️ 地理トラベル", "https://uemura17chu.github.io/chiri-travel/", "#1f6f8b"], ["🏛️ 公民トラベル", "https://uemura17chu.github.io/koumin-travel/", "#c8661c"]]
+        .map(function (x) { return '<a class="btn linkbtn" style="background:' + x[2] + ';color:#fff" href="' + x[1] + '">' + x[0] + '</a>'; }).join("") +
       '<button class="btn gray" id="tvBack">もどる</button></div>';
     document.body.appendChild(m);
     var close = function () { document.removeEventListener("keydown", key); m.remove(); try { if ($("travels")) $("travels").focus(); } catch (e) {} };
@@ -243,8 +246,8 @@
     var mp = (g === 1 && s.manga && s.manga["1"]) ? s.manga["1"].pend.length : 0;
     if (mp) h += '<button class="btn" id="mpend" style="background:#e0405a">📖 漫画のつづきを読む（' + mp + '話）</button>';
     h += '<button class="btn gold" id="rec">⭐ おすすめ：' + esc(unitName(rec)) + ' ' + esc(unitTitle(rec)) + '</button>';
-    h += '<button class="btn" id="me" style="background:#f07c12">📊 あなたの課題をこれで克服！！</button>';   // 12/22 上村先生
-    h += kadaiCard();
+    // 12/22 19:24 上村先生：ホームの大きいオレンジの課題ボタンはいらない。上のバーの小さいオレンジのボタン（meTop）だけ。
+    //   今の課題のようす（kadaiCard）は、課題の画面（meCheck）のいちばん上に出す。
     var vac = KT.vacation();
     if (vac) h += missionCard(vac);
     var lc = KT.lifecycle();
@@ -282,8 +285,6 @@
     if ($("mget")) $("mget").onclick = function () { missionGet(vac); home(); };
     if ($("mpend")) $("mpend").onclick = function () { var n = mstate().pend[0], e = MANGA.filter(function (x) { return x.n === n; })[0]; if (e) manga(e, home); };
     $("rec").onclick = function () { unit(rec); };
-    $("me").onclick = meCheck;
-    if ($("kadaiGo")) $("kadaiGo").onclick = function () { unit(KADAI_U); };
     Array.prototype.forEach.call(document.querySelectorAll(".unit"), function (b) { b.onclick = function () { unit(+b.getAttribute("data-u")); }; });
     if ($("vText")) $("vText").onclick = function () { s.view = "text"; KT.save(); home(); };
     if ($("vBook")) $("vBook").onclick = function () { s.view = "book"; KT.save(); home(); };
@@ -604,10 +605,12 @@
     return h + '</div>';
   }
   function meCheck() {
-    app.innerHTML = bar("📊 あなたの課題をこれで克服！！", true) + meStatus() +
-      '<div class="card">' + meBig("しつもん①　あなたは、漢字が得意ですか？ 苦手ですか？") +
+    var kc = kadaiCard();
+    app.innerHTML = bar("📊 あなたの課題をこれで克服！！", true) + (kc ? '<div class="card"><div class="h1">🔥 いまの課題</div>' + kc + '</div>' : '') + meStatus() +
+      '<div class="card">' + meBig((kc ? "新しく課題を作るときは　" : "") + "しつもん①　あなたは、漢字が得意ですか？ 苦手ですか？") +
       '<button class="btn" id="meGood" style="font-size:20px">😊 得意</button><button class="btn gray" id="meBad" style="font-size:20px">😣 苦手</button></div>';
     wire(home);
+    if ($("kadaiGo")) $("kadaiGo").onclick = function () { unit(KADAI_U); };
     $("meGood").onclick = meGood; $("meBad").onclick = meBad;
   }
   function meBookRec() {   // 漢字の本で、まだ8割覚えていない最初の課（もう覚えたところは飛ばす）
