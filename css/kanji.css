@@ -132,3 +132,15 @@ a.btn{text-align:center;text-decoration:none;box-sizing:border-box}
 .card.trip .tinfo{flex:1;min-width:0}
 .card.trip .tinfo .now{margin-top:0}
 @media (max-width:560px){.card.trip{display:block}.card.trip .stimg{width:100%;margin:0 0 6px}}
+/* 12/25 上村先生：タブレットを横にすると、字を書く画面で下の青いボタンが見えず、スクロールが要った。
+   横向きのときは、書くわくを左、問題とボタンを右にならべて、1画面におさめる（わくは高さに合わせて少し小さくなる）。たて向きは今までどおり。 */
+@media (orientation:landscape) and (max-height:860px){
+  .card:has(> #pad){display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:22px;align-items:start}
+  .card:has(> #pad) > *{grid-column:2}
+  .card:has(> #pad) > #pad{grid-column:1;grid-row:1 / span 14;margin:0;width:min(420px,calc(100vh - 150px),46vw)}
+  .card:has(> #pad) > .btn{margin-top:8px}
+}
+/* たて向きでも、画面の高さが足りないとき（小さめのタブレット・画面を分けて使うとき）は、わくを高さに合わせて小さくする（260pxより小さくはしない） */
+@media (orientation:portrait) and (max-height:980px){
+  .card > #pad{width:min(78vw,420px,max(260px,calc(100vh - 530px)))}
+}
