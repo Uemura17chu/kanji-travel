@@ -171,7 +171,7 @@
      当面は1年生（東海道）だけ。2年生・3年生は、登録済みでも新しく入れても「準備中」を出して、旅・練習・ゲームには進めない。
      先生の確認用番号（1899・2899・3899）は例外で、今までどおり開ける。
      準備中の画面では何も保存しない（記録・番号・コインはそのまま）。再開は先生の指示があってから、学年ごとに OPEN_GRADES に足す。 */
-  var OPEN_GRADES = {1: 1};
+  var OPEN_GRADES = {1: 1, 3: 1};
   function gradeClosed(g) { return g >= 1 && !OPEN_GRADES[g] && !KT.isTester(); }
   function closedScreen(g, had) {
     app.innerHTML = '<div class="bar"><div class="t"></div>' + toTango + '</div><div class="logoK">✍️ 漢字トラベル</div><div class="card center">' +
