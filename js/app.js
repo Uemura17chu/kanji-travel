@@ -237,13 +237,15 @@
     setTimeout(function () { try { kadaiBonusCheck(); } catch (e) {} }, 300);
     var s = KT.get(), g = KT.grade() || 1, st = stops(g), t = trip(g), m = marks(g);
     var cur = st[t.arrived], nxt = st[t.arrived + 1];
+    // 3年：漫画は、検品に合格した話から後で足していく。もう通りすぎた宿場の話は「漫画のつづきを読む」に入れて、後から読めるようにする（記録は今までと同じ形）
+    if (g === 3) { var ms3 = mstate(), ch3 = false; mangaOf(3).forEach(function (e) { if (e.n <= t.arrived - 1 && !ms3.done[e.n] && ms3.pend.indexOf(e.n) < 0) { ms3.pend.push(e.n); ch3 = true; } }); if (ch3) { ms3.pend.sort(function (x, y) { return x - y; }); KT.save(); } }
     var left = nxt ? Math.max(0, Math.round((m[t.arrived + 1] - t.km) * 10) / 10) : 0;
     var rec = recommend(), num = KT.curNum();
     var h = bar("✍️ 漢字トラベル") + '<div class="who">' + esc(num) + '　' + esc(s.name) + (KT.isTester() ? '　<span class="chip">先生の確認用</span>' : '') + '</div>';
     h += '<div class="card trip">' + imgTag(cur) + '<div class="tinfo"><div class="now">いま：<b>' + esc(cur.name) + '</b>（' + (t.arrived) + '番目）</div>' +
       (nxt ? '<div class="prog"><div style="width:' + Math.max(0, Math.min(100, Math.round(100 * (t.km - m[t.arrived]) / Math.max(0.1, m[t.arrived + 1] - m[t.arrived])))) + '%"></div></div><div class="hint">次の「' + esc(nxt.name) + '」まで あと ' + left + 'km（あと' + Math.ceil(Math.round(left / KT.C.KM_PER_OK * 1000) / 1000) + '問正解）</div>' : '<div class="hint">ゴール！</div>') +
       '<div class="hint">歩いた距離 ' + t.km + 'km　正解 ' + s.ok + '問</div><button class="btn gray small" id="info">この宿場のこと</button></div></div>';   // 12/19 上村先生：絵は半分の大きさ、右に今の旅のようす（すき間をつくらない）
-    var mp = ((g === 1 || g === 2) && s.manga && s.manga[String(g)]) ? s.manga[String(g)].pend.length : 0;
+    var mp = ((g === 1 || g === 2 || g === 3) && s.manga && s.manga[String(g)]) ? s.manga[String(g)].pend.length : 0;
     if (mp) h += '<button class="btn" id="mpend" style="background:#e0405a">📖 漫画のつづきを読む（' + mp + '話）</button>';
     h += '<button class="btn gold" id="rec">⭐ おすすめ：' + esc(unitName(rec)) + ' ' + esc(unitTitle(rec)) + '</button>';
     // 12/22 19:24 上村先生：ホームの大きいオレンジの課題ボタンはいらない。上のバーの小さいオレンジのボタン（meTop）だけ。
@@ -326,9 +328,9 @@
   // 一覧 → 1枚ずつの画面。漫画はページ全体（いちばん下の書く枠まで）が見えるように、切らずに全体を表示する（12/17 上村先生）
   var TP_V = "?view=" + Date.now();
   function teacherCards(comics) {
-    if (comics) return MANGA.concat(mangaOf(2)).map(function (e) {
+    if (comics) return MANGA.concat(mangaOf(2), mangaOf(3)).map(function (e) {
       var g = e.g || 1;
-      return { label: "第" + e.n + "話　" + e.place + "「" + e.title + "」", path: "manga/g" + g + "/g" + g + "_m" + ("0" + e.n).slice(-2) + ".webp", episode: e, sec: g === 1 ? "中学1年　東海道" : "中学2年　中山道" };
+      return { label: "第" + e.n + "話　" + e.place + "「" + e.title + "」", path: "manga/g" + g + "/g" + g + "_m" + ("0" + e.n).slice(-2) + ".webp", episode: e, sec: g === 1 ? "中学1年　東海道" : g === 2 ? "中学2年　中山道" : "中学3年　日本の街道めぐり" };
     });
     var out = [];
     ["1", "2", "3"].forEach(function (g) {
@@ -711,11 +713,12 @@
   /* ---------- 書くと進む漫画（宿場に着いた瞬間、前ぶれなしに全画面で出る） ---------- */
   var MANGA = window.KT_MANGA_G1 || [];
   (window.KT_MANGA_G2 || []).forEach(function (e) { e.g = 2; });   // 2年（中山道）の漫画。1年の漫画には g がない（=1）
-  function mangaOf(g) { return g === 2 ? (window.KT_MANGA_G2 || []) : MANGA; }
+  (window.KT_MANGA_G3 || []).forEach(function (e) { e.g = 3; });   // 3年（日本の街道めぐり）の漫画
+  function mangaOf(g) { return g === 3 ? (window.KT_MANGA_G3 || []) : g === 2 ? (window.KT_MANGA_G2 || []) : MANGA; }
   var LEAD = {A: "はると", B: "れんと", C: "ひなた", D: "みさき", E: "みなみ"};   // 5人の名前（12/17 上村先生）：A 紺パーカー／B 眼鏡／C ポニーテール／D 紫パーカー／E お団子
   var EXTRA = {"羽": {w: "一羽", i: 1, y: "わ"}};   // 1年の420字にない字（例外）の読み
   function mstate() { var s = KT.get(); s.manga = s.manga || {}; var g = String(KT.grade() || 1); s.manga[g] = s.manga[g] || {done: {}, pend: []}; return s.manga[g]; }
-  function epForStop(idx) { var g = KT.grade() || 1; if (g !== 1 && g !== 2) return null; var n = idx - 1; return mangaOf(g).filter(function (e) { return e.n === n; })[0] || null; }
+  function epForStop(idx) { var g = KT.grade() || 1; if (g !== 1 && g !== 2 && g !== 3) return null; var n = idx - 1; return mangaOf(g).filter(function (e) { return e.n === n; })[0] || null; }
   function epItem(e) {
     if (e.w) return {u: 0, k: e.k, w: e.w, i: e.i, y: e.y};   // 2年：ことばと読みを漫画のデータに持つ
     if (EXTRA[e.k]) { var x = EXTRA[e.k]; return {u: 0, k: e.k, w: x.w, i: x.i, y: x.y}; }
@@ -724,6 +727,7 @@
     return c.length ? c[0] : {u: 0, k: e.k, w: e.k, i: 0, y: "？"};
   }
   function choices(e) {   // 「見つけて書く回」：正しい字と、まぎらわしい字を3つ並べる（タップでは正解にしない）
+    if (e.choices && e.choices.length) return shuffle(e.choices.concat([e.k]));   // 3年：話ごとに決めた、にた字3つ＋正しい字（4つ）
     var pool = ITEMS.filter(function (x) { return x.k !== e.k; }).map(function (x) { return x.k; });
     var o = shuffle(pool.filter(function (k, i) { return pool.indexOf(k) === i; })).slice(0, 2);
     return shuffle(o.concat([e.k]));
@@ -744,7 +748,7 @@
     var num = ("0" + e.n).slice(-2), gm = e.g || 1;
     ov.innerHTML = '<div class="mtop"><span class="mno">第' + e.n + '話　' + esc(e.place) + '</span><button class="mstop" id="mstop">途中でやめる</button></div>' +
       '<div class="mttl">' + mask(e.title) + '</div>' +
-      '<div class="mimg" id="mimg"><img id="mpic" src="manga/g' + gm + '/g' + gm + '_m' + num + '.webp?v=kt-art-' + (gm === 1 ? '1216' : '1224') + '" alt="">' + bubblesHTML(e.n, gm) + '<div class="mph">🎨 漫画の絵は準備中</div></div>' +
+      '<div class="mimg" id="mimg"><img id="mpic" src="manga/g' + gm + '/g' + gm + '_m' + num + '.webp?v=kt-art-' + (gm === 1 ? '1216' : gm === 2 ? '1224' : '0102') + '" alt="">' + bubblesHTML(e.n, gm) + '<div class="mph">🎨 漫画の絵は準備中</div></div>' +
       '<div class="mtxt">' + mask(e.text.replace(/生徒が/g, "きみが")) + '</div>' +
       '<div class="mwrite"><div class="ex">' + mask(e.where) + 'に、色のついた読みの字を書こう</div><div class="word">' + wordAsYomi(it) + '</div>' +
       (find ? '<div class="mfind">この中に、書く字があるよ。見つけて、自分で書こう<div>' + choices(e).map(function (k) { return '<span>' + esc(k) + '</span>'; }).join("") + '</div></div>' : '') +
